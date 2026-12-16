@@ -1,0 +1,266 @@
+# Órbita Cero: Dominio Orbital — Prototipo jugable y simulador de economía
+
+Prototipo funcional del juego **Órbita Cero: Dominio Orbital** (GDD v1.0): un juego de estrategia asíncrona de territorio y economía para móvil. Incluye una interfaz jugable en el navegador, el motor de reglas completo en JavaScript puro (sin dependencias), pruebas automatizadas y un simulador de economía de 56 días.
+
+> **Estado:** prototipo de una sola región, sin backend. Toda la lógica vive en `src/core/`, es determinista y serializable, y la interfaz solo envía comandos al motor, por lo que puede portarse a un servidor autoritativo sin reescribir las reglas.
+
+---
+
+## Cómo ejecutarlo
+
+Requisitos: **Node.js ≥ 20** (probado con Node 24) y un navegador moderno. No hace falta `npm install`: el proyecto no tiene dependencias externas.
+
+```bash
+# 1. Servir el prototipo en http://localhost:4173
+npm start
+#    Otro puerto: PORT=8080 npm start
+
+# 2. Ejecutar las pruebas (42 pruebas)
+npm test
+
+# 3. Simulador de economía de 56 días por consola
+npm run simulate
+```
+
+También puedes abrir `index.html` con cualquier servidor estático; `server.mjs` es un servidor mínimo incluido (solo sirve archivos del proyecto y evita salir de la carpeta).
+
+### Primeros pasos en la interfaz
+
+1. Elige **facción** y **nombre de estación** en la pantalla de bienvenida.
+2. En **Estación → Invernadero**, construye los Cultivos Hidropónicos (primer nivel instantáneo).
+3. En **Mapa**, toca un sector neutral adyacente y reclámalo: su ruta comercial se activa si tienes cupo en el Muelle.
+4. En **Estación → Puente**, construye el Laboratorio e investiga una tecnología.
+5. En **Flota**, revisa la simulación previa y ataca un objetivo pirata descubierto.
+6. En **Más → Herramientas de prototipo**, avanza el reloj simulado (+1 h / +6 h / +24 h) para ver producción, colas y el informe de ausencia sin esperar. Esta función es solo de demo: reajusta las marcas de tiempo para que las cuentas atrás sigan siendo válidas respecto al reloj real.
+
+---
+
+## Qué incluye el prototipo
+
+### Interfaz (móvil primero, 5 pestañas)
+
+| Pestaña | Contenido |
+| --- | --- |
+| **Estación** | 4 áreas (Puente de mando, Corredor de emergencia, Invernadero y biolaboratorio, Hangar de carga) con sus 10 edificios, cola de trabajo con cuenta atrás, cancelación con devolución del 80 %, aceleración con Cristales de Tiempo, primeros pasos (FTUE) e investigación (Puente) y fabricación de Componentes (Hangar). |
+| **Mapa** | Constelación SVG de 16 nodos (estación base + 15 sectores) con niebla de guerra, tipos de nodo y producción, rutas animadas, distancia/tiempo de viaje, influencia, reclamación de sectores, activación/desactivación de rutas y progreso de control de 24 h. |
+| **Flota** | Composición de la flota, Astillero con 6 clases de nave, estado de escudos y activación de escudo táctico, 3 protocolos preprogramados, simulación de ataque pirata entrante y objetivos hostiles con predicción previa y resolución de batalla. |
+| **Registro** | Resumen de estadísticas, producción histórica acumulada, acceso al último informe de ausencia y registro de eventos. |
+| **Más** | Mercado regional con precios dinámicos, modo vacaciones, Cristales de Tiempo y tope diario, facción, herramientas de demo (viaje temporal, guardar, reiniciar) y alcance del prototipo. |
+
+La cabecera muestra los 5 recursos básicos con barras de capacidad, escudo/vacaciones activos, rutas usadas, Cristales de Tiempo, créditos, influencia y puntos de victoria.
+
+### Bucle asíncrono y modo offline
+
+- La partida se guarda en `localStorage` (`orbita-cero-save-v1`) con marca de última visita (`lastSeen`) y último tick (`lastTick`). Si el guardado es antiguo o está incompleto, `migrateState` completa los campos que falten.
+- Al volver, `advanceTime(state, ahora)` resuelve el tiempo transcurrido en orden: producción acumulada por tramos, finalización de eventos programados (edificios, investigación, naves, fabricación, vacaciones) y consolidación de control territorial.
+- Si has estado fuera más de 60 s se muestra el **informe de ausencia** (GDD 16.6): tiempo ausente, recursos producidos, tareas completadas, combates y botín/saqueos.
+- La producción se detiene por recurso cuando el Almacén llega a su capacidad (los recursos básicos y los avanzados almacenables comparten el límite del Almacén).
+- La interfaz refresca cada segundo, persiste tras cada acción y guarda periódicamente y al ocultar/cerrar la pestaña.
+
+### Edificios y áreas
+
+| Área | Edificios |
+| --- | --- |
+| Puente de mando | Consola de Mando (genera Energía y limita el nivel del resto de edificios), Sala de Comunicaciones, Laboratorio de Investigación |
+| Corredor de emergencia | Compuertas Blindadas (reducción de daño), Generador de Escudos (descuento en escudos tácticos) |
+| Invernadero y biolaboratorio | Cultivos Hidropónicos (Alimento, primer nivel instantáneo), Laboratorio Genético (Biomateriales) |
+| Hangar de carga | Almacén (capacidad y fracción protegida), Astillero (naves), Muelle de Convoyes (rutas simultáneas) |
+
+Reglas de construcción aplicadas: coste/tiempo crecientes por nivel (A.1/A.2), requisito de nivel de Consola (`nivel_edificio ≤ nivel_consola + 1`), una cola de construcción inicial que se amplía a dos al alcanzar la Consola de Mando nivel 5, devolución del 80 % al cancelar y primer nivel de Hidroponía instantáneo.
+
+### Mapa, rutas e influencia
+
+- 16 nodos: estación base, 10 sectores neutrales (asteroide, nebulosa, campo de cristal, anomalía, puesto avanzado, mercado, reliquia) y 5 hostiles piratas.
+- Niebla de guerra: al empezar se ven la base y sus 4 vecinos; reclamar o capturar un nodo revela sus vecinos.
+- Un sector neutral debe ser **adyacente a territorio propio** para reclamarse (coste de prototipo: 100 Metal + 30 Combustible).
+- Al reclamar, la ruta se activa automáticamente si hay cupo; si no, se activa luego desde el panel del sector. Las rutas se limitan por el nivel del Muelle (+1 con la tecnología «Rutas múltiples»). En el prototipo no hay arrastre táctil para trazar rutas (GDD 9.2): se simplifica a un toque.
+- Cada ruta activa produce el rendimiento del nodo (con +10 % por «Cartografía avanzada»). Tras **24 h consecutivas** con la ruta activa, el sector queda **consolidado** y aporta **+5 % de producción global** (acumulativo hasta +25 % en el prototipo). Desactivar la ruta reinicia el contador.
+- La influencia sigue A.9 y se genera en puestos avanzados (10/h).
+
+### Economía, investigación y fabricación
+
+- Producción por edificio y ruta según A.3; multiplicadores globales por control territorial y vacaciones (×0,5); bonificaciones de facción (5 %) y de tecnologías.
+- **Investigación**: 4 nodos representativos (Cartografía avanzada, Hidroponía eficiente, Blindaje reforzado, Rutas múltiples), uno a la vez, requieren Laboratorio; el Laboratorio reduce el tiempo un 2 % por nivel (máximo 50 % en el motor; la función A.2 admite hasta un 80 % de bonificación).
+- **Fabricación**: 1 receta (2 Metal + 1 Cristal → 1 Componente, 600 s por unidad). Los componentes se usan en naves avanzadas y en dos tecnologías.
+- **Astillero**: 6 clases (Caza, Bombardero, Crucero, Escolta, Transporte, Ingeniero) con coste, tiempo, ataque, escudo, casco y valor propios. El nivel del Astillero acelera la construcción un 2 % por nivel.
+- **Mercado**: precios dinámicos por hora UTC con fluctuación determinista de ±30 % sobre el precio base, comisión del 5 % (compra más cara, venta más barata), actualización cada hora. Se comercia con Metal, Cristal, Alimento y Combustible.
+- **Cristales de Tiempo**: aceleración con coste A.11 (⌈min/6⌉ × (1 + 0,15 × compras de hoy)), tope de 2.880 min/día y rendimiento decreciente; por ahora no hay tienda real, solo los Cristales iniciales.
+
+### Combate asíncrono, escudos y saqueo
+
+- **Batallas deterministas** con RNG `mulberry32` sembrado con hash de servidor + identificadores + momento (`battleSeed`). Hasta 3 rondas; cada ronda ambos bandos golpean simultáneamente. El daño se reparte de forma proporcional al HP actual de cada clase y las bajas se calculan por unidad (el escudo forma parte del pool de HP de cada nave y se consume antes que el casco).
+- **Multiplicadores suaves piedra-papel-tijera**: Caza → Bombardero → Crucero → Caza (×1,25 / ×0,8); Escolta e Ingeniero son de apoyo.
+- **Simulador previo**: 9 semillas con la misma reducción de defensa y etiqueta «Victoria probable» / «Ajustada» / «Derrota probable».
+- **Ataque a sector pirata**: toda la flota ataca; si gana, captura el sector (activa ruta si hay cupo), obtiene botín y revela vecinos; si pierde, la guarnición superviviente permanece y es más débil para el siguiente intento. La flota superviviente se conserva.
+- **Ataque pirata entrante (PvE)**: comprueba escudo activo → Protocolo Escudo → combate con flota + refuerzo aliado del Protocolo Refuerzo y reducción de daño (facción Guardia Ámbar + Compuertas + Blindaje, tope 50 % para el jugador). La flota perdida se descuenta. Si la estación cae, se saquea hasta el 20 % de los recursos **no protegidos** (A.10) con factor de diferencia entre 0,3 y 1,0, y se activa un escudo post-derrota de 6 h.
+- **Escudos**: novato (7 días, se rompe al atacar), táctico (8/16/24 h por 40/60/80 de Cristal, con recarga de 48 h desde la activación y descuento del Generador de Escudos) y post-derrota (6 h).
+- **Protocolos**: Escudo (activación automática de escudo táctico de 8 h), Refuerzo (+4 Cazas y +2 Cruceros aliados en defensa), Evacuación (+15 puntos de fracción protegida).
+- **Modo vacaciones**: aviso de 12 h, producción al 50 % y duración de 7 días en la UI (el motor admite hasta 14 según GDD; cancelable mientras está programado).
+
+### Facciones
+
+4 facciones jugables con bonificación pasiva del 5 %: Cartógrafos del Alba, Cultivadores Verdes, Guardia Ámbar y Gremio del Hangar. En el prototipo se aplican las bonificaciones de producción (Alimento/Biomateriales) y la de defensa; las de exploración, diplomacia y capacidad de convoy quedan como bonificaciones de facción sin sistema asociado todavía.
+
+---
+
+## Fórmulas del GDD implementadas
+
+Todas viven en `src/core/formulas.js` y se prueban en `tests/formulas.test.js`.
+
+| Ref. GDD | Fórmula | Función |
+| --- | --- | --- |
+| A.1 | `coste(n) = coste_base × 1,55^(n−1)` con redondeo | `costForLevel` |
+| A.2 | `tiempo(n) = tiempo_base × 1,48^(n−1) × (1 − bonificación)` | `timeForLevel` |
+| A.3 | `prod(n) = prod_base × 1,38^(n−1)` | `productionAt` |
+| A.4 | `capacidad(n) = 2.000 × 1,45^(n−1)` | `storageCapacity` |
+| A.4 | `protegido = min(0,10 + 0,015 × n, 0,40)` | `protectedFraction` |
+| A.6 | `tiempo = (distancia / velocidad) × modificador` | `travelTimeHours` |
+| A.7 | `combustible = distancia × tamaño_flota × 0,02` | `fuelForTravel` |
+| A.9 | `influencia = puestos×10 + rutas×4 + flotas×2 + tratados×3 − sabotajes×5` | `influenceValue` |
+| A.10 | `botín_asedio = no_protegido × 0,20 × factor(0,3–1,0)`; `botín_convoy = carga × 0,30` | `siegeLoot`, `convoyLoot` |
+| A.11 | `cristales = ⌈min/6⌉ × (1 + 0,15 × compras_hoy)`, tope 2.880 min/día | `speedupCost` |
+
+**Nota sobre el redondeo de costes (A.1):** el GDD pide redondear a la decena más cercana, pero su tabla de ejemplo de Hidroponía muestra 155 en el nivel 2. Para reproducir la tabla, `roundCost` redondea a múltiplos de 5 por debajo de 200 y a múltiplos de 10 a partir de 200. Por eso los niveles 8 y 10 de Hidroponía dan 2.150 y 5.160 (la tabla del GDD muestra 2.130 y 5.120, redondeados a mano). Es la única discrepancia consciente con la tabla de ejemplo.
+
+---
+
+## Arquitectura y archivos
+
+```text
+orbita-cero/
+├── index.html              # Documento de la interfaz (HUD, vista, navegación, modales, toasts)
+├── styles.css              # Estilos móvil primero, espacio profundo y paleta por área
+├── app.js                  # Interfaz: render, acciones, persistencia, bucle de 1 s, modales
+├── server.mjs              # Servidor estático mínimo (Node, sin dependencias)
+├── package.json            # Scripts test / simulate / start / dev
+├── src/core/
+│   ├── formulas.js         # Apéndice A + curva de progresión 8.7
+│   ├── data.js             # Recursos, facciones, áreas, edificios, receta, tecnologías, naves, mapa, nodos y constantes
+│   ├── rng.js              # mulberry32 + hash determinista
+│   ├── combat.js           # Batalla de 3 rondas, multiplicadores de clase, predicción, utilidades de flota
+│   ├── engine.js           # Estado, economía, cola de eventos, edificios, mapa, escudo, mercado, combate, informe
+│   └── persistence.js      # Guardado, carga, migración y borrado (localStorage inyectable)
+├── scripts/
+│   └── simulate.mjs        # Simulador de economía de 56 días con política de jugador activo
+└── tests/
+    ├── formulas.test.js    # Fórmulas A.1–A.11
+    ├── combat.test.js      # Determinismo, clases, predicción, utilidades
+    ├── engine.test.js      # Economía, cola, mapa, rutas, investigación, naves, escudos, mercado, persistencia…
+    └── ui-smoke.test.js    # Prueba de humo de la interfaz con DOM simulado
+```
+
+### Diseño del motor
+
+- **Estado plano y serializable**: `state = { version, createdAt, lastTick, lastSeen, meta, faction, resources, buildings, fleet, sectors, events, research, shield, protocols, vacation, speedups, stats, log, activity, lastReport, nextEventId }`. No hay clases ni referencias circulares: `JSON.stringify(state)` es un guardado válido.
+- **Comandos puros sobre el estado**: `startUpgrade`, `cancelUpgrade`, `applySpeedup`, `startResearch`, `craft`, `buildShips`, `claimSector`, `toggleRoute`, `attackSector`, `simulateIncomingRaid`, `activateTacticalShield`, `setProtocol`, `scheduleVacation`, `sellResource`, `buyResource`… Cada comando llama primero a `advanceTime(state, now)` para no perder producción ni eventos pendientes, valida y lanza `Error` con un mensaje en español si no procede. La UI captura el error y lo muestra como toast.
+- **Eventos, no simulación continua (GDD 13.2)**: las tareas son eventos con `finishAt`; `advanceTime` los resuelve en orden cronológico entre el último tick y `now`, tramo a tramo, aplicando la producción vigente en cada tramo. Un avance de tiempo grande con varios eventos intermedios es exacto.
+- **Determinismo**: sin `Math.random()`; los precios del mercado usan un hash por hora UTC y recurso, y las batallas usan `battleSeed(...)` + `mulberry32`.
+- **Informe de ausencia**: la actividad se acumula en `state.activity` (producción, eventos, batallas, botín) y `consumeReport(state, now)` la convierte en el último informe y la reinicia; así el mismo tiempo offline no se cuenta dos veces al guardar.
+- **Listo para servidor**: la UI no calcula reglas de juego; solo formatea y pinta resultados del motor. Para un backend autoritativo bastaría ejecutar los mismos comandos en el servidor y sincronizar el estado.
+
+---
+
+## Pruebas
+
+```bash
+npm test
+# ℹ tests 42 · pass 42 · fail 0
+```
+
+- **`formulas.test.js`**: reproduce la escalera de Hidroponía, tiempos con bonificación, producción, almacén y protección, viaje/combustible, influencia, botín de asedio y convoy, coste de aceleradores y curva GDD.
+- **`combat.test.js`**: multiplicadores de clase, determinismo con la misma semilla, superioridad abrumadora, empate favorable al defensor, efecto de la reducción de defensa, etiquetas de predicción y utilidades de flota.
+- **`engine.test.js`** (26 pruebas): partida nueva, Hidroponía instantánea, mejora programada, cola y cancelación, prerrequisitos, tope de almacén, avance con eventos intermedios, reclamación/rutas/cupo, sectores hostiles, control a 24 h, influencia, investigación, fabricación y astillero, aceleración y tope diario, mercado, escudo de novato, escudo táctico y recarga, Protocolo Escudo, saqueo A.10 y escudo post-derrota, refuerzo, asedio y captura pirata, derrota, vacaciones, facciones, informe de ausencia y persistencia/migración.
+- **`ui-smoke.test.js`**: ejecuta `app.js` en Node con un DOM simulado y recorre onboarding, todas las pestañas y áreas, mejora + aceleración, mercado, reclamo en mapa, protocolo, ataque entrante, viaje temporal, Hangar/Astillero, investigación, ataque pirata con modal de batalla, vacaciones y reinicio.
+
+> La interfaz se validó con la prueba de humo de DOM simulado. En el entorno de desarrollo no había un Chromium con todas sus bibliotecas del sistema, así que no se ejecutó una prueba end-to-end en navegador real; conviene hacer una pasada visual en móvil/escritorio antes de enseñarlo.
+
+---
+
+## Simulador de economía (56 días)
+
+`npm run simulate` ejecuta una política de jugador activo sobre el **motor real** (sin atajos) con decisiones cada 15 minutos simulados:
+
+1. Investiga la siguiente tecnología disponible y fabrica los Componentes que necesite.
+2. Gestiona las rutas del Muelle asignando cupos por tipo de recurso (Metal, Cristal, Combustible, Alimento…) y priorizando Metal en los cupos extra.
+3. Vende excedentes de Cristal/Alimento/Combustible en el mercado y compra Metal cuando escasea.
+4. Mejora el edificio más prioritario que pueda pagar (Consola, Hidroponía, Almacén, Muelle, Laboratorio Genético, Laboratorio, Astillero…), con bonus para el Muelle si hay rutas llenas y para el Almacén si algún recurso se acerca al tope.
+5. Reclama sectores neutrales adyacentes.
+6. Ataca sectores piratas descubiertos solo si la simulación previa es «Victoria probable».
+7. Repone Cazas en el Astillero con el excedente claro de recursos.
+
+Salida real (día 56 = final de temporada de 8 semanas):
+
+```text
+ÓRBITA CERO · Simulador de economía (56 días, jugador activo)
+Política: investigar · gestionar rutas por recurso · mejorar edificios · reclamar sectores
+          neutros · usar el mercado para comprar Metal · atacar piratas favorables · reponer flota.
+
+Día | Nivel Consola | Prod/h sim. | Objetivo GDD (nivel / prod/h) | Sectores | Rutas | Tecnologías | Almacén
+----+---------------+-------------+-------------------------------+----------+-------+-------------+--------
+  1 |             2 |         199 |                    3 /    300 |       13 |     3 |           4 |       1
+  2 |             3 |         276 |                             — |       13 |     4 |           4 |       2
+  3 |             3 |         301 |                    6 /    900 |       14 |     5 |           4 |       3
+  5 |             5 |         433 |                             — |       15 |     5 |           4 |       5
+  7 |             5 |         479 |                   10 /   2500 |       15 |     6 |           4 |       6
+ 14 |             7 |         853 |                   15 /   7000 |       15 |     8 |           4 |       7
+ 30 |             9 |        1454 |                   22 /  20000 |       15 |    10 |           4 |      10
+ 56 |            11 |        2538 |                   30 /  55000 |       15 |    13 |           4 |      12
+
+Resultado día 56: Consola nivel 11 (objetivo GDD 30), 2538/h (objetivo GDD 55.000/h), 15 sectores, 13 rutas activas, 4/4 tecnologías.
+```
+
+**Lectura:** con las tablas actuales el prototipo no alcanza la curva objetivo del GDD (Consola 30 y 55.000/h el día 56). El desfase es una conclusión útil del simulador, no un error de ejecución: el prototipo tiene una sola cola de construcción, 15 sectores en vez de 20, solo 4 nodos de investigación y ninguno con multiplicadores de producción, no gasta aceleradores y parte de costes/tiempos base supuestos. La curva del GDD (sección 8.7) parece un objetivo de diseño a largo plazo; este simulador sirve precisamente para calibrar costes, tiempos base, rendimientos de nodos y bonificaciones de tecnología antes de fijar las tablas de balance. La salida es determinista: ejecutarlo de nuevo da los mismos números.
+
+---
+
+## Supuestos y decisiones del prototipo
+
+Valores que el GDD no concreta o que se simplificaron para tener un prototipo jugable y verificable:
+
+- **Mapa de 15 sectores + base** (16 nodos) en una sola región, en lugar de los 20 sectores del MVP del GDD, para que el mapa sea legible en pantalla móvil. Hay 10 nodos neutrales y 5 piratas.
+- **Costes, tiempos base, producción base y estadísticas** de edificios, naves, tecnologías, guarniciones piratas, botines y recompensas de ataque entrante son supuestos de prototipo (ver `src/core/data.js`). Las fórmulas de escalado sí son las del Apéndice A.
+- **Redondeo de costes** mixto (múltiplos de 5 por debajo de 200, de 10 a partir de 200) para reproducir la tabla de ejemplo de Hidroponía (ver nota en Fórmulas).
+- **Reclamar sector** cuesta 100 Metal + 30 Combustible y exige adyacencia con territorio propio; el GDD describe el flujo táctil, pero no fija el coste.
+- **Rutas**: se activan automáticamente al reclamar si hay cupo, o con un botón en el panel del sector. No hay arrastre táctil ni convoyes físicos. `convoyLoot` (A.10) está implementado y probado como fórmula, pero la intercepción de convoyes no forma parte de la jugabilidad del prototipo.
+- **Control territorial**: +5 % global por sector consolidado, con tope de +25 % en el prototipo (5 sectores).
+- **Energía**: la produce la Consola de Mando (30/h base × 1,38^(n−1)); el resto de edificios no consume Energía como sumidero en esta versión.
+- **Escudos y HP**: el escudo de cada nave se suma a su pool de HP y se consume antes que el casco. El escudo de novato cubre 7 días, el táctico dura 8/16/24 h (40/60/80 de Cristal, según `TACTICAL_SHIELD_CRYSTAL_COST`) con recarga de 48 h y el post-derrota 6 h.
+- **Ataque a sector pirata**: es instantáneo (se resuelve con batalla de 3 rondas y se conserva la flota superviviente), no hay viaje ni regreso modelados. El ataque rompe el escudo de novato.
+- **Ataque pirata entrante**: es una simulación bajo demanda (botón «Simular ataque pirata entrante»), no un planificador temporal con hora de llegada. La fuerza pirata escala con la antigüedad de la cuenta y el número de intentos (1–8).
+- **Tecnología**: 4 nodos (Comando, Biología, Defensa, Logística) en vez del árbol completo; sin comandante ni habilidades.
+- **Facciones**: se aplican solo las bonificaciones de producción y defensa; las de exploración, diplomacia y convoy no tienen sistema asociado.
+- **Mercado**: precios por hora UTC con fluctuación determinista ±30 % y comisión del 5 %; no hay evento de guerra que amplíe la fluctuación.
+- **Persistencia**: `localStorage` del navegador. El servidor incluido es solo estático; no hay cuentas, backend, antifraude ni reloj de servidor real. El viaje temporal (+1/+6/+24 h) es una herramienta de demo.
+- **Informe de ausencia**: se muestra al volver tras más de 60 s; no hay notificaciones push ni centro de notificaciones.
+- **Fuera del prototipo**: alianzas, tratados, reputación diplomática, Senado, guerra de alianzas, chat, misiones diarias/semanales, pase de temporada, tienda real, anuncios, comandante, eventos en vivo, audio y arte final.
+
+---
+
+## Cobertura del GDD (resumen)
+
+| GDD | Estado en el prototipo |
+| --- | --- |
+| 5.3 Facciones | 4 facciones con bonificación del 5 % (producción/defensa aplicadas) |
+| 6. Mapa y territorio | 1 región, 16 nodos, 7 tipos de nodo, niebla, reclamación, consolidación a 24 h, influencia A.9 |
+| 7. Estación | 4 áreas, 10 edificios, reglas de construcción, cola, requisitos, cancelación |
+| 8. Economía | Recursos básicos/avanzados, producción A.3, almacén A.4, cadena de Componentes, mercado 8.6, curva 8.7 comparada en el simulador |
+| 9. Rutas | Rutas activas por cupo, producción, control, influencia; sin convoyes físicos ni interceptación |
+| 10. Combate | 3 rondas deterministas, 6 clases, contraataque por clase, simulador previo 9 semillas, escudos, protocolos, saqueo A.10, asedio/captura pirata |
+| 10.6 Vacaciones | Programación con aviso de 12 h, producción al 50 %, 7 días |
+| 12. Progresión | Niveles de edificios, 4 tecnologías, Laboratorio acelera investigación, Astillero acelera naves |
+| 13. Tiempo asíncrono | Eventos programados, resolución diferida por tramos, modo offline, reloj inyectable |
+| 14. Notificaciones | Toasts en vivo y registro; sin push |
+| 16. UX/UI | HUD de recursos, 5 pestañas, 4 áreas, cola visible, simulador previo, informe de ausencia |
+| 17. FTUE | Onboarding con facción/nombre y 4 objetivos iniciales |
+| 18–20. Arte/audio/monetización | Paleta y estilo CSS por área; sin audio, tienda ni anuncios |
+| 21–22. Arquitectura/seguridad | Núcleo determinista y serializable separado de la UI, persistencia local; sin servidor autoritativo |
+
+---
+
+## Próximos pasos sugeridos
+
+1. **Calibrar balance con el simulador**: ajustar costes/tiempos base, rendimientos de nodos y bonificaciones de tecnología para acercar la curva del día 56 al objetivo del GDD (o decidir una curva objetivo propia).
+2. **Backend autoritativo**: portar `src/core/` a un servidor (Node o similar) con reloj de servidor, comandos validados y sincronización por eventos; el cliente pasaría a ser solo presentación.
+3. **Completar sistemas del GDD**: 20 sectores y más regiones, convoyes e interceptación, planificador de ataques entrantes con hora de llegada, árbol tecnológico completo, comandante, alianzas/tratados/Senado, misiones y pase de temporada.
+4. **Tienda y anuncios** con las reglas de GDD 20 (nada de ventajas exclusivas de pago) y notificaciones push.
+5. **Pruebas en navegador real** (móvil y escritorio), accesibilidad y pulido visual/animaciones.

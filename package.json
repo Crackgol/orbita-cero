@@ -1,0 +1,16 @@
+{
+  "name": "orbita-cero-prototipo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Prototipo jugable y simulador de economía de Órbita Cero: Dominio Orbital (GDD v1.0)",
+  "scripts": {
+    "test": "node --test",
+    "simulate": "node scripts/simulate.mjs",
+    "start": "node server.mjs",
+    "dev": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
