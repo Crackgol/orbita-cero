@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#050816" />
+    <meta name="description" content="Órbita Cero: Dominio Orbital — prototipo jugable de estrategia asíncrona" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23070f24'/%3E%3Ccircle cx='32' cy='32' r='15' fill='%2359d6e8'/%3E%3Cellipse cx='32' cy='32' rx='27' ry='9' fill='none' stroke='%23ffd166' stroke-width='4' transform='rotate(-24 32 32)'/%3E%3C/svg%3E" />
+    <title>Órbita Cero: Dominio Orbital — Vista clásica (2D)</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="space-bg" aria-hidden="true"></div>
+    <div id="app">
+      <header id="hud" class="hud"></header>
+      <main id="view" class="view" aria-live="polite"></main>
+      <nav id="nav" class="bottom-nav" aria-label="Navegación principal"></nav>
+    </div>
+    <div id="modal-root"></div>
+    <div id="toast-root" class="toast-root" aria-live="assertive"></div>
+  </body>
+</html>

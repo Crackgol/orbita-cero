@@ -1,6 +1,6 @@
 # Órbita Cero: Dominio Orbital — Prototipo jugable y simulador de economía
 
-Prototipo funcional del juego **Órbita Cero: Dominio Orbital** (GDD v1.0): un juego de estrategia asíncrona de territorio y economía para móvil. Incluye una interfaz jugable en el navegador, el motor de reglas completo en JavaScript puro (sin dependencias), pruebas automatizadas y un simulador de economía de 56 días.
+Prototipo funcional del juego **Órbita Cero: Dominio Orbital** (GDD v1.0): un juego de estrategia asíncrona de territorio y economía para móvil. Incluye una interfaz jugable en el navegador con **estación orbital 3D interactiva** (por defecto) y una **vista clásica 2D** (`classic.html`), el motor de reglas completo en JavaScript puro (sin dependencias), pruebas automatizadas y un simulador de economía de 56 días.
 
 > **Estado:** prototipo de una sola región, sin backend. Toda la lógica vive en `src/core/`, es determinista y serializable, y la interfaz solo envía comandos al motor, por lo que puede portarse a un servidor autoritativo sin reescribir las reglas.
 
@@ -22,22 +22,41 @@ npm test
 npm run simulate
 ```
 
-También puedes abrir `index.html` con cualquier servidor estático; `server.mjs` es un servidor mínimo incluido (solo sirve archivos del proyecto y evita salir de la carpeta).
+También puedes abrir `index.html` con cualquier servidor estático; `server.mjs` es un servidor mínimo incluido (solo sirve archivos del proyecto y evita salir de la carpeta). La interfaz 3D usa Three.js y las fuentes **vendorizadas** en `vendor/` (Three.js r0.187.0 y fuentes WOFF2), así que funciona sin conexión a internet.
+
+- `http://localhost:4173/` → **estación 3D interactiva** (vista por defecto).
+- `http://localhost:4173/classic.html` → **vista clásica 2D** con tablas y botones (misma lógica de juego). También se llega desde el enlace «Vista 2D» de la cabecera o desde «Más».
 
 ### Primeros pasos en la interfaz
 
 1. Elige **facción** y **nombre de estación** en la pantalla de bienvenida.
-2. En **Estación → Invernadero**, construye los Cultivos Hidropónicos (primer nivel instantáneo).
+2. En **Estación**, pulsa el área **Invernadero** (etiqueta o módulo en la escena) y sus etiquetas de edificio; construye los Cultivos Hidropónicos (primer nivel instantáneo).
 3. En **Mapa**, toca un sector neutral adyacente y reclámalo: su ruta comercial se activa si tienes cupo en el Muelle.
 4. En **Estación → Puente**, construye el Laboratorio e investiga una tecnología.
 5. En **Flota**, revisa la simulación previa y ataca un objetivo pirata descubierto.
 6. En **Más → Herramientas de prototipo**, avanza el reloj simulado (+1 h / +6 h / +24 h) para ver producción, colas y el informe de ausencia sin esperar. Esta función es solo de demo: reajusta las marcas de tiempo para que las cuentas atrás sigan siendo válidas respecto al reloj real.
 
+**Controles en la vista 3D:** arrastra para girar la cámara alrededor de la estación o del mapa, usa la rueda / gesto de pinza para acercar y alejar, y haz clic (o toca) en módulos, etiquetas y nodos para seleccionarlos. El botón «Vista general» vuelve a la panorámica de la estación.
+
 ---
 
 ## Qué incluye el prototipo
 
-### Interfaz (móvil primero, 5 pestañas)
+### Interfaz 3D interactiva (vista por defecto)
+
+La pantalla principal es una escena 3D en Three.js (renderizada con `WebGLRenderer`, viñeta y *bloom* selectivo) que se puede explorar con ratón o tacto:
+
+- **Estación en corte isométrico sobre la Tierra**: 4 salas (Puente de mando, Corredor de emergencia, Invernadero y biolaboratorio, Hangar de carga) comunicadas por un núcleo central, con los 10 módulos construidos como maquetas 3D que cambian de nivel (luces, hologramas, andamiaje durante la obra), cúpula de escudo cuando hay escudo activo, naves de la flota sobre la plataforma del Hangar y etiquetas flotantes que se recolocan para no solaparse.
+- **Vista general y enfoque por área**: la vista general muestra las etiquetas de las 4 áreas; al pulsar un área la cámara vuela hasta ella y aparecen las etiquetas de sus edificios. Pulsar una etiqueta o un módulo abre la ficha del edificio con mejora, tiempo restante, cancelación y aceleración. La cámara se puede orbitar/zoom libremente con límites por vista.
+- **Mapa estelar 3D**: segunda escena 3D con los 16 nodos como cuerpos/estructuras sobre una retícula orbital, niebla de guerra (sectores «?»), rutas comerciales como tubos de luz, selección de nodo e inspector lateral con reclamar/activar ruta. En móvil las etiquetas de sectores sin explorar se reducen a iconos.
+- **Flota**: vista dedicada con la plataforma del Hangar y las naves en formación; las etiquetas permiten seleccionar clase y abrir su ficha.
+- **HUD de cristal**: cabecera con recursos y barras de capacidad, raíl izquierdo con contexto del área y objetivos, raíl derecho con módulos/investigación/fabricación o inspector, hoja inferior con pestañas y acciones, navegación inferior, modales (bienvenida, informe de ausencia, batalla, saqueo, reinicio) y toasts.
+- **Móvil y escritorio**: los raíles se convierten en hojas deslizables y el diseño se adapta a pantallas estrechas (probado a 1440×900 y 390×844).
+- Si WebGL no está disponible, se muestra un aviso con enlace a la vista clásica 2D.
+
+La **vista clásica 2D** (`classic.html`, que carga `styles.css` + `app.js`) mantiene la misma jugabilidad con tarjetas y tablas; es la que usan las pruebas de humo de UI en Node.
+
+### Pestañas y contenidos (ambas vistas)
 
 | Pestaña | Contenido |
 | --- | --- |
@@ -128,10 +147,13 @@ Todas viven en `src/core/formulas.js` y se prueban en `tests/formulas.test.js`.
 
 ```text
 orbita-cero/
-├── index.html              # Documento de la interfaz (HUD, vista, navegación, modales, toasts)
-├── styles.css              # Estilos móvil primero, espacio profundo y paleta por área
-├── app.js                  # Interfaz: render, acciones, persistencia, bucle de 1 s, modales
-├── server.mjs              # Servidor estático mínimo (Node, sin dependencias)
+├── index.html              # Interfaz 3D por defecto (canvas WebGL, etiquetas, raíles, hojas, modales)
+├── classic.html            # Vista clásica 2D (misma lógica, estilos y app.js de la versión 2D)
+├── styles.css              # Estilos base móvil primero, espacio profundo y paleta por área
+├── styles3d.css            # Capa visual de la interfaz 3D (HUD de cristal, etiquetas 3D, hojas, responsive)
+├── app.js                  # Lógica de la vista clásica 2D (render, acciones, persistencia, modales)
+├── app3d.js                # Lógica de la interfaz 3D (puente con el motor, HUD, etiquetas, acciones, modales)
+├── server.mjs              # Servidor estático mínimo (Node, sin dependencias; MIME para woff2/wasm)
 ├── package.json            # Scripts test / simulate / start / dev
 ├── src/core/
 │   ├── formulas.js         # Apéndice A + curva de progresión 8.7
@@ -140,13 +162,30 @@ orbita-cero/
 │   ├── combat.js           # Batalla de 3 rondas, multiplicadores de clase, predicción, utilidades de flota
 │   ├── engine.js           # Estado, economía, cola de eventos, edificios, mapa, escudo, mercado, combate, informe
 │   └── persistence.js      # Guardado, carga, migración y borrado (localStorage inyectable)
+├── src3d/
+│   ├── main3d.js           # Renderer, composer + bloom, cámara orbital con tweens, raycast y etiquetas (colocación anticolisión)
+│   ├── station.js          # Escena de la estación: 4 salas, red central, Tierra, escudo, naves, anclas y presets de cámara
+│   ├── map3d.js            # Escena del mapa estelar: nodos, rutas, niebla de guerra, selección
+│   ├── helpers.js          # Tierra (superficie, nubes, atmósfera), luces espaciales, campo de estrellas, nebulosa, niebla
+│   ├── textures.js         # Texturas procedurales (Tierra, nubes, nebulosa, retícula, resplandores)
+│   ├── stationEnv.js       # Entorno de la estación (suelo, marcos, conductos, luces de sala)
+│   ├── buildingsBridge.js  # Módulos 3D del Puente de mando
+│   ├── buildingsCorridor.js# Módulos 3D del Corredor de emergencia
+│   ├── buildingsGreen.js   # Módulos 3D del Invernadero y biolaboratorio
+│   ├── buildingsHangar.js  # Módulos 3D del Hangar de carga
+│   ├── props.js            # Props y detalles (cajas, antenas, hologramas, andamiaje)
+│   └── ships.js            # Modelos 3D de las 6 clases de nave y formación de flota
+├── vendor/
+│   ├── three/              # Three.js r0.187.0 (módulo ES + addons: OrbitControls, EffectComposer, UnrealBloomPass…)
+│   └── fonts/              # Fuentes WOFF2 autoalojadas (sin peticiones externas)
 ├── scripts/
-│   └── simulate.mjs        # Simulador de economía de 56 días con política de jugador activo
+│   ├── simulate.mjs        # Simulador de economía de 56 días con política de jugador activo
+│   └── e2e-3d.mjs          # Prueba e2e opcional de la UI 3D en Chromium (requiere playwright-core)
 └── tests/
     ├── formulas.test.js    # Fórmulas A.1–A.11
     ├── combat.test.js      # Determinismo, clases, predicción, utilidades
     ├── engine.test.js      # Economía, cola, mapa, rutas, investigación, naves, escudos, mercado, persistencia…
-    └── ui-smoke.test.js    # Prueba de humo de la interfaz con DOM simulado
+    └── ui-smoke.test.js    # Prueba de humo de la interfaz 2D con DOM simulado
 ```
 
 ### Diseño del motor
@@ -172,7 +211,15 @@ npm test
 - **`engine.test.js`** (26 pruebas): partida nueva, Hidroponía instantánea, mejora programada, cola y cancelación, prerrequisitos, tope de almacén, avance con eventos intermedios, reclamación/rutas/cupo, sectores hostiles, control a 24 h, influencia, investigación, fabricación y astillero, aceleración y tope diario, mercado, escudo de novato, escudo táctico y recarga, Protocolo Escudo, saqueo A.10 y escudo post-derrota, refuerzo, asedio y captura pirata, derrota, vacaciones, facciones, informe de ausencia y persistencia/migración.
 - **`ui-smoke.test.js`**: ejecuta `app.js` en Node con un DOM simulado y recorre onboarding, todas las pestañas y áreas, mejora + aceleración, mercado, reclamo en mapa, protocolo, ataque entrante, viaje temporal, Hangar/Astillero, investigación, ataque pirata con modal de batalla, vacaciones y reinicio.
 
-> La interfaz se validó con la prueba de humo de DOM simulado. En el entorno de desarrollo no había un Chromium con todas sus bibliotecas del sistema, así que no se ejecutó una prueba end-to-end en navegador real; conviene hacer una pasada visual en móvil/escritorio antes de enseñarlo.
+> La interfaz 2D se prueba con el smoke test de DOM simulado (`npm test`) y la interfaz 3D se validó con Chromium sin cabeza (capturas de escritorio y móvil de todas las vistas y modales). El script opcional `scripts/e2e-3d.mjs` recorre en un navegador real el flujo de bienvenida, mejora de edificio, reclamo de sector, construcción de una nave y viaje temporal; requiere instalar `playwright-core` aparte (no es dependencia del proyecto):
+>
+> ```bash
+> npm i -D playwright-core && npx playwright install chromium-headless-shell
+> npm start &   # o deja BASE_URL apuntando a un servidor ya levantado
+> node scripts/e2e-3d.mjs
+> ```
+>
+> En entornos sin fuentes de emoji instaladas (como el Chromium headless usado en desarrollo) los iconos emoji se ven como recuadros; en un navegador normal se renderizan con la fuente del sistema.
 
 ---
 
