@@ -2,6 +2,8 @@
 
 Prototipo funcional del juego **Órbita Cero: Dominio Orbital** (GDD v1.0): un juego de estrategia asíncrona de territorio y economía para móvil. Incluye una interfaz jugable en el navegador con **estación orbital 3D interactiva** (por defecto) y una **vista clásica 2D** (`classic.html`), el motor de reglas completo en JavaScript puro (sin dependencias), pruebas automatizadas y un simulador de economía de 56 días.
 
+El repositorio incluye además un segundo prototipo jugable independiente: **VÓRTICE-7: Descenso al Cono** (`vortice.html`), un shooter 3D en primera/tercera persona con 7 pisos, misiones, jefes y mejoras. Se ejecuta en el mismo servidor estático y comparte las fuentes y Three.js de `vendor/`; sus reglas viven en `vortice/core.js` y también están cubiertas por pruebas.
+
 > **Estado:** prototipo de una sola región, sin backend. Toda la lógica vive en `src/core/`, es determinista y serializable, y la interfaz solo envía comandos al motor, por lo que puede portarse a un servidor autoritativo sin reescribir las reglas.
 
 ---
@@ -14,8 +16,10 @@ Requisitos: **Node.js ≥ 20** (probado con Node 24) y un navegador moderno. No 
 # 1. Servir el prototipo en http://localhost:4173
 npm start
 #    Otro puerto: PORT=8080 npm start
+#    Órbita Cero: http://localhost:4173/  (3D) · /classic.html (2D)
+#    VÓRTICE-7:   http://localhost:4173/vortice.html
 
-# 2. Ejecutar las pruebas (42 pruebas)
+# 2. Ejecutar las pruebas (55 pruebas)
 npm test
 
 # 3. Simulador de economía de 56 días por consola
@@ -149,8 +153,15 @@ Todas viven en `src/core/formulas.js` y se prueban en `tests/formulas.test.js`.
 orbita-cero/
 ├── index.html              # Interfaz 3D por defecto (canvas WebGL, etiquetas, raíles, hojas, modales)
 ├── classic.html            # Vista clásica 2D (misma lógica, estilos y app.js de la versión 2D)
+├── vortice.html            # VÓRTICE-7: página del shooter 3D (HUD, overlays, controles táctiles)
 ├── styles.css              # Estilos base móvil primero, espacio profundo y paleta por área
 ├── styles3d.css            # Capa visual de la interfaz 3D (HUD de cristal, etiquetas 3D, hojas, responsive)
+├── vortice/
+│   ├── core.js             # Reglas puras y deterministas de VÓRTICE-7 (sin DOM ni Three.js)
+│   ├── scene.js            # Escenario 3D, arena, jugador, enemigos, 7 jefes y objetivos
+│   ├── ui.js               # HUD, radar, avisos, overlays, banco de mejoras
+│   ├── main.js             # Bucle de juego, entrada, combate, IA, misiones, guardado
+│   └── styles.css          # Estilos del HUD y overlays de VÓRTICE-7
 ├── app.js                  # Lógica de la vista clásica 2D (render, acciones, persistencia, modales)
 ├── app3d.js                # Lógica de la interfaz 3D (puente con el motor, HUD, etiquetas, acciones, modales)
 ├── server.mjs              # Servidor estático mínimo (Node, sin dependencias; MIME para woff2/wasm)
@@ -180,12 +191,14 @@ orbita-cero/
 │   └── fonts/              # Fuentes WOFF2 autoalojadas (sin peticiones externas)
 ├── scripts/
 │   ├── simulate.mjs        # Simulador de economía de 56 días con política de jugador activo
-│   └── e2e-3d.mjs          # Prueba e2e opcional de la UI 3D en Chromium (requiere playwright-core)
+│   ├── e2e-3d.mjs          # Prueba e2e opcional de la UI 3D de Órbita Cero (requiere playwright-core)
+│   └── e2e-vortice.mjs     # Prueba e2e opcional de VÓRTICE-7 en Chromium (requiere playwright-core)
 └── tests/
     ├── formulas.test.js    # Fórmulas A.1–A.11
     ├── combat.test.js      # Determinismo, clases, predicción, utilidades
     ├── engine.test.js      # Economía, cola, mapa, rutas, investigación, naves, escudos, mercado, persistencia…
-    └── ui-smoke.test.js    # Prueba de humo de la interfaz 2D con DOM simulado
+    ├── ui-smoke.test.js    # Prueba de humo de la interfaz 2D con DOM simulado
+    └── vortice.test.js     # Reglas de VÓRTICE-7: combate, escudo, misiones, jefes, mejoras, guardado
 ```
 
 ### Diseño del motor
@@ -203,13 +216,14 @@ orbita-cero/
 
 ```bash
 npm test
-# ℹ tests 42 · pass 42 · fail 0
+# ℹ tests 55 · pass 55 · fail 0
 ```
 
 - **`formulas.test.js`**: reproduce la escalera de Hidroponía, tiempos con bonificación, producción, almacén y protección, viaje/combustible, influencia, botín de asedio y convoy, coste de aceleradores y curva GDD.
 - **`combat.test.js`**: multiplicadores de clase, determinismo con la misma semilla, superioridad abrumadora, empate favorable al defensor, efecto de la reducción de defensa, etiquetas de predicción y utilidades de flota.
 - **`engine.test.js`** (26 pruebas): partida nueva, Hidroponía instantánea, mejora programada, cola y cancelación, prerrequisitos, tope de almacén, avance con eventos intermedios, reclamación/rutas/cupo, sectores hostiles, control a 24 h, influencia, investigación, fabricación y astillero, aceleración y tope diario, mercado, escudo de novato, escudo táctico y recarga, Protocolo Escudo, saqueo A.10 y escudo post-derrota, refuerzo, asedio y captura pirata, derrota, vacaciones, facciones, informe de ausencia y persistencia/migración.
 - **`ui-smoke.test.js`**: ejecuta `app.js` en Node con un DOM simulado y recorre onboarding, todas las pestañas y áreas, mejora + aceleración, mercado, reclamo en mapa, protocolo, ataque entrante, viaje temporal, Hangar/Astillero, investigación, ataque pirata con modal de batalla, vacaciones y reinicio.
+- **`vortice.test.js`** (13 pruebas): núcleo de VÓRTICE-7 (pistola, granada, escudo, misiones, jefes, mejoras, relojes de aparición, muerte/ascensor/victoria y guardado). Ver la sección de VÓRTICE-7 para el detalle.
 
 > La interfaz 2D se prueba con el smoke test de DOM simulado (`npm test`) y la interfaz 3D se validó con Chromium sin cabeza (capturas de escritorio y móvil de todas las vistas y modales). El script opcional `scripts/e2e-3d.mjs` recorre en un navegador real el flujo de bienvenida, mejora de edificio, reclamo de sector, construcción de una nave y viaje temporal; requiere instalar `playwright-core` aparte (no es dependencia del proyecto):
 >
@@ -260,7 +274,88 @@ Resultado día 56: Consola nivel 11 (objetivo GDD 30), 2538/h (objetivo GDD 55.0
 
 ---
 
-## Supuestos y decisiones del prototipo
+## VÓRTICE-7: Descenso al Cono (segundo prototipo)
+
+`vortice.html` es un **shooter 3D jugable en primera o tercera persona** construido sobre el GDD de *VÓRTICE-7: Descenso al Cono* (GDD v1.0 + ampliación v1.1). No comparte estado con Órbita Cero: es un prototipo independiente en el mismo repositorio, servido por el mismo `server.mjs` y con Three.js y fuentes de `vendor/`.
+
+**Cómo jugar:** abre `http://localhost:4173/vortice.html`, elige dificultad y cámara, y pulsa **Comenzar descenso**. El objetivo es bajar los 7 pisos del Cono, completar la misión principal de cada piso, derrotar a su jefe y usar el ascensor.
+
+| Piso | Nombre | Jefe |
+| --- | --- | --- |
+| 1 | Puerta de servicio | Cerbero Xeno-Guardián |
+| 2 | Invernadero contaminado | Hidra de Esporas |
+| 3 | Laberinto de cristal | Minotauro de Cristal |
+| 4 | Ruinas de observación | Gorgona del Vacío |
+| 5 | Hangar de fundición | Quimera Estelar |
+| 6 | Cámaras inundadas | Leviatán de las Profundidades |
+| 7 | El núcleo | Ouroboros, Serpiente del Vacío |
+
+### Controles
+
+| Acción | Teclado / ratón | Táctil |
+| --- | --- | --- |
+| Mover | `WASD` / flechas | Joystick izquierdo |
+| Mirar | Ratón (clic para capturar; arrastrar si no hay pointer lock) | Zona derecha |
+| Disparar | Clic izquierdo | Botón FUEGO |
+| Escudo / parada | Mantener clic derecho | Botón ESCUDO |
+| Recargar | `R` | Botón RECARGA |
+| Granada | `G` | Botón GRANADA |
+| Botiquín | `H` o `Q` (canal de 2 s) | Botón BOTIQUÍN |
+| Esquivar | `Space` | Botón ESQUIVA |
+| Interactuar / mantener | `E` | Botón USAR |
+| Correr | `Shift` | Joystick al máximo |
+| Cámara 1P/3P | `C` | Ajustes de pausa |
+| Pausa / mejoras | `Esc` | Botón de pausa |
+
+### Qué incluye
+
+- **7 pisos** con arena, estética y dificultad propias; el ascensor solo se activa tras derrotar al jefe.
+- **3 armas y una línea de supervivencia**: pistola láser (sobrecalentamiento, recarga y reserva), granada de pulso (área + aturdimiento), escudo (capacidad, parada y rotura) y armadura (PV y botiquines). Cada línea tiene **7 niveles** que se compran con chatarra en el banco del **cuarto seguro**.
+- **Misiones**: 7 principales (una por piso, con fragmentos de la llave) y 5 opcionales (nidos destructibles, balizas de escolta, antenas, rescate de Nara, drenaje). Las opcionales se pueden ignorar, pero dan chatarra, munición o botiquines.
+- **Enemigos comunes** (araña y Pinzatento) con relojes de aparición del GDD (pareja, piara, individual, patrulla), aviso de 5 s, topes por tipo y pausa en el cuarto seguro y durante el jefe.
+- **7 jefes** con fases, golpes ligeros/pesados, proyectiles, tentáculos, anillos o haces, y recompensa de Núcleo Xeno que desbloquea el siguiente nivel de mejoras.
+- **Cuarto seguro** con banco de mejoras, curación y guardado; **ascensor** al completar la misión principal y el jefe; **muerte y reaparición** en el cuarto seguro conservando el progreso del piso; **guardado automático** en `localStorage` (`vortice7-save-v1`) con opción de continuar.
+- **HUD**: PV, escudo, munición, granadas, botiquines, chatarra, objetivo, relojes de aparición, radar, daño direccional, hitmarker, avisos y brújula al objetivo.
+- **Dificultades** Explorador / Normal / Veterano / Pesadilla, con escalado de PV, daño, chatarra y relojes. Tras 3 muertes en un piso se ofrece la asistencia Explorador.
+- **Audio sintetizado** con WebAudio (sin archivos externos) y opción de silencio.
+
+### Decisiones y simplificaciones
+
+- El **núcleo de reglas** (`vortice/core.js`) es puro, determinista y serializable; la escena (`scene.js`), la interfaz (`ui.js`) y el bucle (`main.js`) solo lo consumen. Las pruebas de `tests/vortice.test.js` cubren ese núcleo sin navegador.
+- La **geometría y los modelos son procedurales** (cápsulas, conos, toros y cajas con materiales emisivos); no hay arte final ni animaciones esqueléticas. Los jefes se distinguen por silueta, color y patrones de ataque.
+- Las **arenas** usan un radio de `round(radio_GDD × 0,5)` para que quepan en pantalla y sean legibles en móvil; las distancias de aparición son relativas al jugador.
+- Las misiones son **interacciones de mantener `E`** (1,15–1,5 s) con escolta/defensa simulada por oleadas y temporizadores, no cinemáticas ni diálogos ramificados. El rescate de Nara y las decisiones narrativas se resuelven como objetivo + recompensa.
+- El **cuarto seguro** pausa los relojes de aparición y cura al entrar; el banco de mejoras solo está disponible allí. La partida se guarda al entrar/salir de piso, al mejorar y cada pocos segundos.
+- El **modo tercera persona** es una cámara de seguimiento con hombro, sin animaciones de cuerpo completo; en primera persona se ve la pistola con retroceso y balanceo.
+- El **modo demo** del GDD (relojes acelerados) no se expone en la interfaz: el prototipo usa los tiempos reales del GDD y la dificultad Explorador para sesiones cortas.
+
+### Pruebas de VÓRTICE-7
+
+`tests/vortice.test.js` añade **13 pruebas** al `npm test` (55 en total):
+
+- creación de partida y derivados (PV, escudo, reserva, botiquines);
+- ciclo de la pistola: disparo, sobrecalentamiento, bloqueo y recarga;
+- granada: daño de área, aturdimiento, cadencia y munición;
+- escudo: capacidad, golpe frontal, parada (parry) y rotura;
+- misiones: progreso principal/opcional, recompensas y estado;
+- jefes: estadísticas por piso/dificultad, fases y derrota con Núcleo Xeno;
+- mejoras: desbloqueo por jefe, coste, compra y topes;
+- relojes de aparición: intervalos, prioridad, avisos y topes;
+- muerte, reaparición, ascensor y victoria;
+- guardado/carga y migración del estado.
+
+> Además, `scripts/e2e-vortice.mjs` recorre en un navegador real (Chromium con Playwright) el flujo completo: título y ayuda, inicio de partida, movimiento, disparo y recarga, granada, escudo, misión principal, compuerta y jefe del piso 1, ascensor, cámara 3P, pausa y mejora en el cuarto seguro, muerte y reaparición, guardado/continuar y victoria contra Ouroboros. Durante las esperas desactiva el render WebGL para no depender de la GPU y volver a activarlo solo para las capturas opcionales (`SHOTS_DIR=...`). No forma parte de `npm test`:
+>
+> ```bash
+> npm i -D playwright-core && npx playwright install chromium-headless-shell
+> npm start &
+> node scripts/e2e-vortice.mjs
+> # Variables: BASE_URL, CHROME_PATH, SHOTS_DIR, E2E_VIEWPORT=960x600
+> ```
+
+---
+
+## Supuestos y decisiones del prototipo de Órbita Cero
 
 Valores que el GDD no concreta o que se simplificaron para tener un prototipo jugable y verificable:
 
@@ -283,7 +378,7 @@ Valores que el GDD no concreta o que se simplificaron para tener un prototipo ju
 
 ---
 
-## Cobertura del GDD (resumen)
+## Cobertura del GDD de Órbita Cero (resumen)
 
 | GDD | Estado en el prototipo |
 | --- | --- |

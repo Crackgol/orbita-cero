@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#05070c" />
+    <meta name="description" content="VÓRTICE-7: Descenso al Cono — shooter 3D jugable de 7 pisos, misiones y jefes" />
+    <title>VÓRTICE-7: Descenso al Cono — Shooter 3D</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 58 56H6Z' fill='%23120710'/%3E%3Cpath d='M32 14 50 48H14Z' fill='none' stroke='%23ff4d4d' stroke-width='4'/%3E%3Ccircle cx='32' cy='36' r='6' fill='%2359e6ff'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./vortice/styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/three.module.js",
+          "three/addons/": "./vendor/three/addons/"
+        }
+      }
+    </script>
+  </head>
+  <body class="v7">
+    <canvas id="scene" aria-label="Estación Vórtice-7 en 3D"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <div id="hud" class="hud" aria-live="polite">
+      <header class="hud-top">
+        <div class="hud-left">
+          <div class="brand">
+            <span class="brand-mark">V7</span>
+            <div><strong>VÓRTICE-7</strong><small>DESCENSO AL CONO</small></div>
+          </div>
+          <div class="vitals">
+            <div class="vital hp">
+              <span class="vital-label">PV</span>
+              <div class="bar"><span id="hp-fill"></span></div>
+              <b id="hp-text">200 / 200</b>
+            </div>
+            <div class="vital shield">
+              <span class="vital-label">ESC</span>
+              <div class="bar"><span id="shield-fill"></span></div>
+              <b id="shield-text">110</b>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div class="floor-chip">
+            <span id="floor-num">PISO 1</span>
+            <b id="floor-name">Puerta de servicio</b>
+            <small id="floor-env">tuberías y depósitos</small>
+          </div>
+          <div class="mission-line">
+            <span class="mission-tag" id="mission-tag">M1 · OBLIGATORIA</span>
+            <b id="mission-name">Reparar circuitos en cadena</b>
+            <span class="mission-progress" id="mission-progress">0/3</span>
+          </div>
+          <div class="fragments" id="fragments" title="Fragmentos de Eje">
+            <i></i><i></i><i></i><i></i>
+          </div>
+          <div class="compass">
+            <span id="compass-arrow">▲</span>
+            <span id="compass-text">Explora la estación</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="resources">
+            <span title="Chatarra">⚙ <b id="scrap">0</b></span>
+            <span title="Núcleos Xeno">◈ <b id="cores">0</b></span>
+            <button id="pause-btn" class="icon-btn" title="Pausa (Esc)" aria-label="Pausa">❚❚</button>
+          </div>
+          <canvas id="radar" width="176" height="176" aria-label="Radar"></canvas>
+        </div>
+      </header>
+
+      <div id="boss-bar" class="boss-bar hidden">
+        <div class="boss-title">
+          <span id="boss-name">Cerbero Xeno-Guardián</span>
+          <small id="boss-phase">FASE 1 / 2</small>
+        </div>
+        <div class="bar boss"><span id="boss-fill"></span></div>
+      </div>
+
+      <div id="crosshair" class="crosshair" aria-hidden="true">
+        <i class="ch-top"></i><i class="ch-right"></i><i class="ch-bottom"></i><i class="ch-left"></i>
+        <span class="ch-dot"></span>
+      </div>
+      <div id="hitmarker" class="hitmarker" aria-hidden="true"></div>
+      <svg id="heat-ring" class="heat-ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="heat-track" cx="50" cy="50" r="44"></circle>
+        <circle id="heat-fill" class="heat-fill" cx="50" cy="50" r="44"></circle>
+      </svg>
+      <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
+      <div id="damage-arrows" class="damage-arrows" aria-hidden="true"></div>
+
+      <div id="interact" class="interact hidden">
+        <span class="key" id="interact-key">E</span>
+        <b id="interact-text">Interactuar</b>
+        <div class="progress"><span id="interact-fill"></span></div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="ammo-box">
+          <span id="weapon-state" class="weapon-state">FRÍA</span>
+          <div class="ammo-numbers">
+            <span id="ammo-mag" class="ammo-mag">10</span>
+            <span class="ammo-sep">/</span>
+            <span id="ammo-reserve">40</span>
+          </div>
+          <small>PISTOLA LÁSER · <span id="ammo-warn">10 CARTUCHOS</span></small>
+        </div>
+        <div class="consumables">
+          <div class="consumable" id="grenade-count"><span>◉</span><b>3</b><small>GRANADAS</small></div>
+          <div class="consumable" id="medkit-count"><span>✚</span><b>3</b><small>BOTIQUINES</small></div>
+        </div>
+      </div>
+
+      <div id="toasts" class="toasts" aria-live="assertive"></div>
+      <div id="camera-hint" class="camera-hint">Clic para capturar el ratón · WASD mover · Ratón apuntar · C cambia de cámara</div>
+
+      <div id="touch-controls" class="touch-controls" aria-hidden="true">
+        <div id="joystick" class="joystick"><div id="joystick-knob"></div></div>
+        <div class="touch-actions">
+          <button class="touch-btn small" data-touch="camera" aria-label="Cambiar cámara">1P/3P</button>
+          <button class="touch-btn small" data-touch="interact" aria-label="Interactuar">USAR</button>
+          <button class="touch-btn small" data-touch="reload" aria-label="Recargar">RECARGA</button>
+          <button class="touch-btn small" data-touch="medkit" aria-label="Botiquín">BOTIQUÍN</button>
+          <button class="touch-btn small" data-touch="dodge" aria-label="Esquivar">ESQUIVA</button>
+          <button class="touch-btn shield" data-touch="shield" aria-label="Escudo">ESCUDO</button>
+          <button class="touch-btn grenade" data-touch="grenade" aria-label="Granada">GRANADA</button>
+          <button class="touch-btn fire" data-touch="fire" aria-label="Disparar">DISPARO</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="overlay" class="overlay hidden" role="dialog" aria-modal="true">
+      <div id="overlay-card" class="overlay-card"></div>
+    </div>
+
+    <script type="module" src="./vortice/main.js"></script>
+  </body>
+</html>
