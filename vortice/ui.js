@@ -19,7 +19,7 @@ const DIFF_DESC = {
 const DIFF_ORDER = ['explorador', 'normal', 'veterano', 'pesadilla'];
 
 function statsLine(line, lv) {
-  if (line === 'pistol') return `Daño ${lv.damage} · bloqueo ${lv.cooldown.toFixed(1)} s · reserva ${40 + lv.reserveBonus}`;
+  if (line === 'pistol') return `Daño ${lv.damage} · cargador 30 · bloqueo ${lv.cooldown.toFixed(1)} s · reserva ${90 + lv.reserveBonus}`;
   if (line === 'grenade') return `Daño ${lv.damage} · radio ${lv.radius.toFixed(1)} m · aturde ${lv.stun.toFixed(1)} s · máx ${lv.max}`;
   if (line === 'shield') return `Capacidad ${lv.capacity} · regenera ${lv.regen}/s · rotura ${lv.breakCooldown.toFixed(1)} s`;
   return `PV ${lv.hp} · botiquín +${lv.medkitHeal} · máx ${lv.maxMedkits} botiquines`;
@@ -83,11 +83,11 @@ function helpHTML(backLabel = 'Volver') {
     <div class="help-grid">
       <div class="help-card"><b>MOVERSE</b><span class="kbd">W A S D</span> o joystick táctil. <span class="kbd">Shift</span> correr (6 m/s). <span class="kbd">Espacio</span> voltereta esquivando (se desbloquea en el piso 3).</div>
       <div class="help-card"><b>APUNTAR Y CÁMARA</b>Ratón (<span class="kbd">Clic</span> captura el puntero) o arrastrar en pantalla. <span class="kbd">C</span> alterna 1P / 3P sin pausar.</div>
-      <div class="help-card"><b>PISTOLA LÁSER</b><span class="kbd">Clic izq.</span> Disparos 1–6 fríos (0,4 s); 7–9 recalentados (0,67 s); el 10.º bloquea 3 s y recarga. <span class="kbd">R</span> recarga anticipada (1,8 s). Sin reserva: modo emergencia (60 % de daño).</div>
+      <div class="help-card"><b>PISTOLA LÁSER</b><span class="kbd">Clic izq.</span> Cargador de 30 cartuchos: disparos 1–18 fríos (0,4 s); 19–29 recalentados (0,67 s); el 30.º bloquea 3 s y recarga 30. <span class="kbd">R</span> recarga anticipada (1,8 s). Sin reserva: modo emergencia (60 % de daño).</div>
       <div class="help-card"><b>GRANADA DE PULSO</b><span class="kbd">G</span> Lanza una granada: mata enjambres de arañas, aturde Pinzatentos, rompe agarres y hace la mitad de daño a jefes.</div>
       <div class="help-card"><b>ESCUDO</b><span class="kbd">Clic der.</span> Mantén para cubrir los 120° frontales. Si lo levantas en los 0,25 s previos al golpe (parry) cuesta la mitad y el atacante queda vulnerable. Se rompe al agotarse y regenera tras 3 s sin golpes.</div>
       <div class="help-card"><b>INTERACCIÓN Y CURAS</b><span class="kbd">E</span> interactuar, forcejear si te agarran. <span class="kbd">H</span> botiquín (2 s). Los objetos del piso se marcan con balizas de luz.</div>
-      <div class="help-card"><b>RELÉS DE APARICIÓN</b>Patrulla 3:00 · Pinzatento solo 5:00 · Manada 10:00 · Pareja 15:00. Los avisos aparecen 5 s antes. Los relojes se pausan en el cuarto seguro (zona verde) y en el jefe.</div>
+      <div class="help-card"><b>RELÉS DE APARICIÓN</b>Arañas: 2 cada 1:18 (1,3 min) · Pinzatento solo 5:00 · Pareja de Pinzatentos 15:00. Las colmenas del piso son destructibles: al romperlas salen 10 arañas de golpe. Los avisos aparecen 5 s antes; los relojes se pausan en el cuarto seguro (zona verde) y en el jefe.</div>
       <div class="help-card"><b>BUCLE DE PISO</b>Completa la misión (balizas) → compuerta ámbar al fondo → jefe → ascensor verde junto al cuarto seguro → piso siguiente. El banco de mejoras (Esc) solo funciona en la zona verde.</div>
     </div>
     <div class="btn-row"><button class="v7-btn primary" data-act="back">${backLabel}</button></div>`;

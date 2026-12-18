@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ARMOR_LEVELS, BOSSES, DIFFICULTIES, FLOORS, GRENADE_LEVELS, PISTOL_LEVELS,
-  SHIELD_LEVELS, SPAWN_INTERVALS, addAmmo, addGrenades, addMedkits, addScrap,
+  SHIELD_LEVELS, SPAWN_INTERVALS, MAG_SIZE, HEAT_COLD_SHOTS, SPIDER_WAVE_INTERVAL,
+  SPIDER_WAVE_COUNT, HIVE_BURST_COUNT, HIVE_HP, HIVE_COUNT,
+  addAmmo, addGrenades, addMedkits, addScrap,
   applyShieldHit, balanceTable, bossStats, buyUpgrade, createRun, defeatBoss,
   descendFloor, deserializeRun, enemyStats, firePistol, fragmentCount,
   grenadeDamage, hurtPlayer, loadRun, pistolCycle, pistolStats, progressMission,
@@ -48,29 +50,36 @@ test('V7 · tabla maestra 10.2 respeta los invariantes de balance', () => {
   assert.deepEqual([2, 3, 4, 5, 6, 7].map(upgradeCost), [120, 186, 288, 447, 693, 1074]);
 });
 
-test('V7 · pistola: 6 disparos fríos, 7.º recalentado, 10.º bloquea y recarga', () => {
+test('V7 · pistola: cargador de 30 (18 fríos, 19–29 recalentados, 30.º bloquea y recarga)', () => {
+  assert.equal(MAG_SIZE, 30);
+  assert.equal(HEAT_COLD_SHOTS, 18);
   const state = createRun();
+  assert.equal(state.player.weapon.ammoMag, 30);
+  assert.equal(state.player.weapon.reserve, 90);
   const cycle = pistolCycle(1);
-  assert.ok(Math.abs(cycle.total - 8.08) < 1e-9);
-  assert.ok(cycle.sustainedDps > 36 && cycle.sustainedDps < 38);
+  assert.ok(Math.abs(cycle.total - 17.57) < 1e-9);
+  assert.equal(cycle.mag, 30);
+  assert.equal(cycle.coldShots, 18);
+  assert.equal(cycle.hotShots, 11);
+  assert.ok(cycle.sustainedDps > 51 && cycle.sustainedDps < 52);
 
   const shots = [];
-  for (let i = 0; i < 9; i++) shots.push(fireAndCool(state));
+  for (let i = 0; i < 29; i++) shots.push(fireAndCool(state));
   shots.push(firePistol(state));
-  assert.equal(shots[5].heat, 'cold');
-  assert.ok(Math.abs(shots[6].cooldown - 0.67) < 1e-9);
-  assert.equal(shots[6].heat, 'hot');
-  assert.equal(shots[8].heat, 'hot');
-  assert.equal(shots[9].heat, 'blocked');
+  assert.equal(shots[17].heat, 'cold');
+  assert.ok(Math.abs(shots[18].cooldown - 0.67) < 1e-9);
+  assert.equal(shots[18].heat, 'hot');
+  assert.equal(shots[28].heat, 'hot');
+  assert.equal(shots[29].heat, 'blocked');
   assert.ok(state.player.weapon.blocked);
   assert.equal(state.player.weapon.ammoMag, 0);
-  assert.equal(state.player.weapon.reserve, 40);
+  assert.equal(state.player.weapon.reserve, 90);
 
-  // Al terminar el bloqueo consume 10 de reserva y deja el cargador lleno
+  // Al terminar el bloqueo consume 30 de reserva y deja el cargador lleno
   tickState(state, 3.0);
   assert.equal(state.player.weapon.blocked, false);
-  assert.equal(state.player.weapon.reserve, 30);
-  assert.equal(state.player.weapon.ammoMag, 10);
+  assert.equal(state.player.weapon.reserve, 60);
+  assert.equal(state.player.weapon.ammoMag, 30);
   assert.equal(state.player.weapon.shotsFired, 0);
 
   // 6 disparos × 30 = 180 PV: mata justo a un Pinzatento del piso 1
@@ -86,14 +95,23 @@ test('V7 · pistola: recarga manual, recarga parcial y modo emergencia', () => {
   assert.equal(state.player.weapon.reloading, true);
   tickState(state, 1.8);
   assert.equal(state.player.weapon.reloading, false);
-  assert.equal(state.player.weapon.ammoMag, 10);
-  assert.equal(state.player.weapon.reserve, 30);
+  assert.equal(state.player.weapon.ammoMag, 30);
+  assert.equal(state.player.weapon.reserve, 60);
 
-  // Sin reserva tras el 10.º disparo → emergencia (60 % de daño, 1,2 s)
+  // Reserva parcial: carga solo lo que queda
+  const partial = createRun();
+  fireAndCool(partial);
+  partial.player.weapon.reserve = 12;
+  reloadPistol(partial);
+  tickState(partial, 1.8);
+  assert.equal(partial.player.weapon.ammoMag, 12);
+  assert.equal(partial.player.weapon.reserve, 0);
+
+  // Sin reserva tras el 30.º disparo → emergencia (60 % de daño, 1,2 s)
   const s2 = createRun();
   s2.player.weapon.reserve = 0;
   s2.player.weapon.ammoMag = 1;
-  s2.player.weapon.shotsFired = 9;
+  s2.player.weapon.shotsFired = 29;
   const last = firePistol(s2);
   assert.equal(last.ok, true);
   assert.equal(last.heat, 'blocked');
@@ -173,27 +191,37 @@ test('V7 · escudo: capacidad = pesado + ligero y rotura con sobrante del 50 %',
   assert.ok(state.player.shield.charge > 70);
 });
 
-test('V7 · relojes de aparición: 10 patrullas, 4 solos, 3 manadas y 2 parejas en 30 min', () => {
+test('V7 · relojes de aparición: solo 2 arañas cada 1,3 min (78 s) + Pinzatentos', () => {
+  assert.equal(SPIDER_WAVE_INTERVAL, 78);
+  assert.equal(SPIDER_WAVE_COUNT, 2);
+  assert.equal(HIVE_BURST_COUNT, 10);
+  assert.equal(HIVE_HP, 120);
+  assert.equal(HIVE_COUNT, 2);
   const { spawns } = simulateSpawner(1, 1900, { difficulty: 'normal' });
   const byType = spawns.reduce((acc, s) => ((acc[s.type] = (acc[s.type] || 0) + 1), acc), {});
-  assert.equal(byType.patrol, 10);
-  assert.equal(byType.pack, 3);
+  assert.equal(byType.spiders, 24, '1900 s / 78 s = 24 oleadas');
   assert.equal(byType.single, 4);
   assert.equal(byType.pair, 2);
+  assert.equal(byType.pack, undefined);
+  assert.equal(byType.patrol, undefined);
 
-  // Colisión del minuto 30: pareja 30:00, manada 30:45, patrulla 31:30 (y sin solo)
+  // Cada oleada de arañas es exactamente de 2 y cae en múltiplos de 78 s
+  const waves = spawns.filter((s) => s.type === 'spiders');
+  assert.equal(waves.length, 24);
+  waves.forEach((w, i) => {
+    assert.equal(w.count, 2, 'cada oleada son solo 2 arañas');
+    assert.ok(Math.abs(w.at - (i + 1) * 78) < 0.6, `oleada ${i + 1} en ${(i + 1) * 78} s`);
+  });
+
+  // Colisión del minuto 30 y del 15: la pareja reemplaza al Pinzatento solo
   const at = (type, sec) => spawns.some((s) => s.type === type && Math.abs(s.at - sec) < 0.6);
+  assert.ok(at('pair', 900), 'pareja en 15:00');
   assert.ok(at('pair', 1800), 'pareja en 30:00');
-  assert.ok(at('pack', 1845), 'manada en 30:45');
-  assert.ok(at('patrol', 1890), 'patrulla en 31:30');
-  assert.ok(!spawns.some((s) => s.type === 'single' && Math.abs(s.at - 1800) < 1), 'la pareja reemplaza al solo');
-
-  // Reemplazo en el minuto 15
-  assert.ok(at('pair', 900));
   assert.ok(!spawns.some((s) => s.type === 'single' && Math.abs(s.at - 900) < 1));
+  assert.ok(!spawns.some((s) => s.type === 'single' && Math.abs(s.at - 1800) < 1));
 });
 
-test('V7 · relojes: pausa, dificultad y tamaño de manada por piso', () => {
+test('V7 · relojes: pausa, dificultad y oleadas iguales en todos los pisos', () => {
   const sp = createRun().spawner;
   const before = sp.clock;
   tickSpawner(sp, 10, { paused: true });
@@ -207,11 +235,11 @@ test('V7 · relojes: pausa, dificultad y tamaño de manada por piso', () => {
   tickSpawner(fast, 100);
   assert.ok(slow.clock < fast.clock, 'Explorador espacia más los relojes');
 
-  for (const s of simulateSpawner(7, 1800, { difficulty: 'normal' }).spawns.filter((x) => x.type === 'pack')) {
-    assert.equal(s.count, 15, 'piso 7: manadas de 15');
-  }
-  for (const s of simulateSpawner(1, 1800, { difficulty: 'normal' }).spawns.filter((x) => x.type === 'pack')) {
-    assert.ok(s.count >= 10 && s.count <= 12);
+  for (let floor = 1; floor <= 7; floor++) {
+    const waves = simulateSpawner(floor, 1800, { difficulty: 'normal' }).spawns.filter((s) => s.type === 'spiders');
+    assert.equal(waves.length, 23, `piso ${floor}: 23 oleadas en 30 min`);
+    assert.ok(waves.every((w) => w.count === 2), `piso ${floor}: todas las oleadas son de 2`);
+    assert.equal(waves[0].at, 78, `piso ${floor}: primera oleada a los 78 s`);
   }
 });
 
@@ -261,7 +289,8 @@ test('V7 · misiones opcionales dan recompensa y el fragmento se conserva al mor
   respawn(state);
   assert.equal(state.player.fragments, fragments);
   assert.ok(state.player.medkits >= 2);
-  assert.ok(state.player.weapon.reserve >= 30);
+  assert.ok(state.player.weapon.reserve >= 90);
+  assert.equal(state.player.weapon.ammoMag, 30);
 });
 
 test('V7 · mejoras bloqueadas hasta el jefe y costes exactos', () => {
@@ -311,7 +340,7 @@ test('V7 · daño, curación, munición y chatarra respetan el GDD', () => {
   ammoState.player.weapon.reserve = 20;
   assert.equal(addAmmo(ammoState, 15), 15);
   assert.equal(ammoState.player.weapon.reserve, 35);
-  assert.equal(addAmmo(ammoState, 100), 5, 'tope de reserva 40 en nivel 1');
+  assert.equal(addAmmo(ammoState, 100), 55, 'tope de reserva 90 en nivel 1');
   assert.equal(addGrenades(ammoState, 10), 0, 'tope de granadas nivel 1 = 3');
   assert.equal(addMedkits(ammoState, 10), 0);
   assert.equal(addScrap(ammoState, 100), 100);
@@ -351,9 +380,11 @@ test('V7 · datos del GDD: 7 pisos, radios, jefes y relojes base', () => {
   assert.equal(FLOORS.length, 7);
   assert.deepEqual(FLOORS.map((f) => f.radius), [140, 120, 100, 85, 70, 50, 35]);
   assert.deepEqual(FLOORS.map((f) => f.boss), ['cerbero', 'hidra', 'minotauro', 'gorgona', 'quimera', 'leviatan', 'ouroboros']);
-  assert.deepEqual(SPAWN_INTERVALS, { pair: 900, single: 300, pack: 600, patrol: 180 });
-  assert.equal(pistolStats(createRun().player).reserveMax, 40);
-  assert.equal(pistolStats({ upgrades: { pistol: 5 } }).reserveMax, 60);
+  assert.deepEqual(SPAWN_INTERVALS, { pair: 900, single: 300, spiders: 78 });
+  assert.equal(pistolStats(createRun().player).reserveMax, 90);
+  assert.equal(pistolStats({ upgrades: { pistol: 5 } }).reserveMax, 110);
+  assert.equal(pistolStats(createRun().player).mag, 30);
   assert.equal(pistolCycle(7).damage, 54);
-  assert.ok(pistolCycle(7).sustainedDps > 90);
+  assert.equal(pistolCycle(7).mag, 30);
+  assert.ok(pistolCycle(7).sustainedDps > 110);
 });

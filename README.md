@@ -158,7 +158,11 @@ orbita-cero/
 ├── styles3d.css            # Capa visual de la interfaz 3D (HUD de cristal, etiquetas 3D, hojas, responsive)
 ├── vortice/
 │   ├── core.js             # Reglas puras y deterministas de VÓRTICE-7 (sin DOM ni Three.js)
-│   ├── scene.js            # Escenario 3D, arena, jugador, enemigos, 7 jefes y objetivos
+│   ├── scene.js            # Render (stage + bloom), objetivos, colmenas, recogibles y efectos
+│   ├── three-helpers.js    # Utilidades de Three.js y materiales compartidos
+│   ├── models.js           # Modelos del astronauta, araña, Pinzatento y los 7 jefes
+│   ├── world.js            # Mundos temáticos de los 7 pisos (bucle, luces, partículas, obstáculos)
+│   ├── world-props.js      # Props reutilizables: cajas, consolas, tanques, cristales, hornos, ventanales…
 │   ├── ui.js               # HUD, radar, avisos, overlays, banco de mejoras
 │   ├── main.js             # Bucle de juego, entrada, combate, IA, misiones, guardado
 │   └── styles.css          # Estilos del HUD y overlays de VÓRTICE-7
@@ -309,11 +313,12 @@ Resultado día 56: Consola nivel 11 (objetivo GDD 30), 2538/h (objetivo GDD 55.0
 
 ### Qué incluye
 
-- **7 pisos** con arena, estética y dificultad propias; el ascensor solo se activa tras derrotar al jefe.
-- **3 armas y una línea de supervivencia**: pistola láser (sobrecalentamiento, recarga y reserva), granada de pulso (área + aturdimiento), escudo (capacidad, parada y rotura) y armadura (PV y botiquines). Cada línea tiene **7 niveles** que se compran con chatarra en el banco del **cuarto seguro**.
-- **Misiones**: 7 principales (una por piso, con fragmentos de la llave) y 5 opcionales (nidos destructibles, balizas de escolta, antenas, rescate de Nara, drenaje). Las opcionales se pueden ignorar, pero dan chatarra, munición o botiquines.
-- **Enemigos comunes** (araña y Pinzatento) con relojes de aparición del GDD (pareja, piara, individual, patrulla), aviso de 5 s, topes por tipo y pausa en el cuarto seguro y durante el jefe.
-- **7 jefes** con fases, golpes ligeros/pesados, proyectiles, tentáculos, anillos o haces, y recompensa de Núcleo Xeno que desbloquea el siguiente nivel de mejoras.
+- **7 pisos** con arena, estética y dificultad propias **inspiradas en el arte conceptual**: estación orbital de acero y cian (1), invernadero con domo y enredaderas (2), caverna de cristales con láseres y dron Lumen (3), observatorio con ventanales al espacio, antenas y burbuja de 5 m (4), fundición con lava, hornos humeantes y plasma (5), cámaras inundadas con cascadas, bombas y coral bioluminiscente (6) y cámara compacta del núcleo en alerta roja (7). El ascensor solo se activa tras derrotar al jefe.
+- **3 armas y una línea de supervivencia**: pistola láser (cargador de **30 cartuchos**: 1–18 fríos a 0,4 s, 19–29 recalentados a 0,67 s, el 30.º bloquea 3 s y recarga; reserva base 90; modo emergencia sin reserva), granada de pulso (área + aturdimiento), escudo (capacidad, parada y rotura) y armadura (PV y botiquines). Cada línea tiene **7 niveles** que se compran con chatarra en el banco del **cuarto seguro**.
+- **Misiones**: 7 principales (una por piso, con fragmentos de la llave) y 5 opcionales (nidos/colmenas destructibles, balizas de escolta, antenas, rescate de Nara, drenaje). Las opcionales se pueden ignorar, pero dan chatarra, munición o botiquines.
+- **Enemigos comunes** (araña y Pinzatento) con relojes de aparición: **solo 2 arañas cada 1,3 min (78 s)**, un Pinzatento solitario cada 5:00 y una pareja cada 15:00 (la pareja sustituye al solitario cuando coinciden). Aviso 5 s antes, topes por tipo y pausa en el cuarto seguro y durante el jefe.
+- **Colmenas destructibles** (120 PV): al destruirlas liberan **10 arañas** de golpe alrededor. En el piso 1 las 3 colmenas de la misión opcional M2 hacen ese papel; en los pisos 2–7 (y en el piso 1 si M2 ya está hecha) aparecen 2 colmenas neutrales. Las colmenas no paren arañas periódicamente.
+- **7 jefes** con fases, golpes ligeros/pesados, proyectiles, tentáculos, anillos o haces, y recompensa de Núcleo Xeno que desbloquea el siguiente nivel de mejoras. Cada uno tiene modelo propio: Cerbero (sabueso cibernético de 3 cabezas), Hidra (planta de cabezas serpiente), Minotauro de cristal, Gorgona flotante de un ojo, Quimera (león, cabra y serpiente), Leviatán marino y Ouroboros enroscado.
 - **Cuarto seguro** con banco de mejoras, curación y guardado; **ascensor** al completar la misión principal y el jefe; **muerte y reaparición** en el cuarto seguro conservando el progreso del piso; **guardado automático** en `localStorage` (`vortice7-save-v1`) con opción de continuar.
 - **HUD**: PV, escudo, munición, granadas, botiquines, chatarra, objetivo, relojes de aparición, radar, daño direccional, hitmarker, avisos y brújula al objetivo.
 - **Dificultades** Explorador / Normal / Veterano / Pesadilla, con escalado de PV, daño, chatarra y relojes. Tras 3 muertes en un piso se ofrece la asistencia Explorador.
@@ -322,7 +327,9 @@ Resultado día 56: Consola nivel 11 (objetivo GDD 30), 2538/h (objetivo GDD 55.0
 ### Decisiones y simplificaciones
 
 - El **núcleo de reglas** (`vortice/core.js`) es puro, determinista y serializable; la escena (`scene.js`), la interfaz (`ui.js`) y el bucle (`main.js`) solo lo consumen. Las pruebas de `tests/vortice.test.js` cubren ese núcleo sin navegador.
-- La **geometría y los modelos son procedurales** (cápsulas, conos, toros y cajas con materiales emisivos); no hay arte final ni animaciones esqueléticas. Los jefes se distinguen por silueta, color y patrones de ataque.
+- La **geometría y los modelos son procedurales** (cápsulas, conos, toros y cajas con materiales emisivos); no hay arte final ni animaciones esqueléticas. Los personajes siguen el arte conceptual: astronauta blanco/gris con visor cian, mochila luminosa y escudo de energía; araña arácnida azul oscuro con patas largas y marcas cian; Pinzatento crustáceo rojizo con pinzas, tentáculos y ojos azules; y los 7 jefes con silueta, color y puntos débiles propios.
+- La **pistola** usa cargador de 30 cartuchos con reserva inicial de 90 (hasta 110 con las mejoras de pistola de nivel 4+); el bloqueo del 30.º disparo recarga automáticamente 30 si hay reserva. Si la reserva se agota, se activa el modo emergencia (60 % de daño).
+- Las **colmenas** son la única fuente de arañas además de la oleada periódica de 2 cada 78 s; destruirlas hace estallar 10 arañas a la vez y puede desbordar el tope de arañas vivas (30).
 - Las **arenas** usan un radio de `round(radio_GDD × 0,5)` para que quepan en pantalla y sean legibles en móvil; las distancias de aparición son relativas al jugador.
 - Las misiones son **interacciones de mantener `E`** (1,15–1,5 s) con escolta/defensa simulada por oleadas y temporizadores, no cinemáticas ni diálogos ramificados. El rescate de Nara y las decisiones narrativas se resuelven como objetivo + recompensa.
 - El **cuarto seguro** pausa los relojes de aparición y cura al entrar; el banco de mejoras solo está disponible allí. La partida se guarda al entrar/salir de piso, al mejorar y cada pocos segundos.
@@ -340,11 +347,11 @@ Resultado día 56: Consola nivel 11 (objetivo GDD 30), 2538/h (objetivo GDD 55.0
 - misiones: progreso principal/opcional, recompensas y estado;
 - jefes: estadísticas por piso/dificultad, fases y derrota con Núcleo Xeno;
 - mejoras: desbloqueo por jefe, coste, compra y topes;
-- relojes de aparición: intervalos, prioridad, avisos y topes;
+- relojes de aparición: oleadas de 2 arañas cada 78 s, Pinzatentos solitarios/pareja, prioridad, avisos y topes; constantes de colmena (10 arañas, 120 PV, 2 por piso);
 - muerte, reaparición, ascensor y victoria;
 - guardado/carga y migración del estado.
 
-> Además, `scripts/e2e-vortice.mjs` recorre en un navegador real (Chromium con Playwright) el flujo completo: título y ayuda, inicio de partida, movimiento, disparo y recarga, granada, escudo, misión principal, compuerta y jefe del piso 1, ascensor, cámara 3P, pausa y mejora en el cuarto seguro, muerte y reaparición, guardado/continuar y victoria contra Ouroboros. Durante las esperas desactiva el render WebGL para no depender de la GPU y volver a activarlo solo para las capturas opcionales (`SHOTS_DIR=...`). No forma parte de `npm test`:
+> Además, `scripts/e2e-vortice.mjs` recorre en un navegador real (Chromium con Playwright) el flujo completo: título y ayuda, inicio de partida, movimiento, disparo y recarga (cargador de 30), destrucción de una colmena con estallido de 10 arañas, misión principal, compuerta y jefe del piso 1, ascensor, cámara 3P, pausa y mejora en el cuarto seguro, muerte y reaparición, guardado/continuar y victoria contra Ouroboros. Durante las esperas desactiva el render WebGL para no depender de la GPU y volver a activarlo solo para las capturas opcionales (`SHOTS_DIR=...`). No forma parte de `npm test`:
 >
 > ```bash
 > npm i -D playwright-core && npx playwright install chromium-headless-shell

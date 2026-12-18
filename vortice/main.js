@@ -622,7 +622,7 @@ function reloadAction() {
   const r = core.reloadPistol(state);
   if (r.ok) { sfx.reload(); ui.toast('Recargando cargador…', 'info', 900); }
   else if (r.reason === 'cargador lleno') ui.toast('El cargador ya está lleno', 'info', 1000);
-  else if (r.reason === 'reserva insuficiente (10)') { sfx.empty(); ui.toast('Reserva insuficiente (hacen falta 10 cartuchos)', 'warn', 1600); }
+  else if (r.reason === 'reserva insuficiente') { sfx.empty(); ui.toast('Reserva insuficiente', 'warn', 1600); }
   else if (r.reason && !/recargando|bloqueada/.test(r.reason)) ui.toast(`No puedes recargar: ${r.reason}`, 'warn', 1400);
 }
 function medkitAction() {
@@ -907,14 +907,28 @@ function destroyNest(nest) {
   ringFx(nest.x, nest.z, 0xff4d6d, 2.6, 0.4);
   flash(_v1.set(nest.x, 1.4, nest.z), 0xff6b6b, 9);
   sfx.boom();
-  const res = core.progressMission(state, nest.missionIndex, 1);
-  // (ver destroyNest)
-  if (res.ok) {
-    const m = state.mission.optional[nest.missionIndex];
-    if (res.done) {
-      ui.toast(`Misión opcional ${m.id} completada: ${m.name}`, 'good', 3400);
-      sfx.gate();
-    } else ui.toast(`Nido destruido (${m.progress}/${m.total})`, 'good', 1800);
+  // La colmena estalla y libera exactamente 10 arañas alrededor
+  const burst = core.HIVE_BURST_COUNT;
+  const R = world.radius;
+  for (let k = 0; k < burst; k++) {
+    const a = (k / burst) * TAU + Math.random() * 0.28;
+    const rr = 1.7 + (k % 4) * 0.7 + Math.random() * 0.45;
+    let x = nest.x + Math.cos(a) * rr, z = nest.z + Math.sin(a) * rr;
+    const d = Math.hypot(x, z), lim = R - 2;
+    if (d > lim) { x *= lim / d; z *= lim / d; }
+    spawnSpider(x, z, k * 0.035);
+  }
+  ui.toast(`¡Colmena destruida! Salen ${burst} arañas`, 'danger', 2300);
+  sfx.growl();
+  if (nest.missionIndex !== null && nest.missionIndex !== undefined) {
+    const res = core.progressMission(state, nest.missionIndex, 1);
+    if (res.ok) {
+      const m = state.mission.optional[nest.missionIndex];
+      if (res.done) {
+        ui.toast(`Misión opcional ${m.id} completada: ${m.name}`, 'good', 3400);
+        sfx.gate();
+      } else ui.toast(`Colmena purgada (${m.progress}/${m.total})`, 'good', 1800);
+    }
   }
   saveGame();
 }
@@ -1328,13 +1342,13 @@ function tryShoot() {
   player.shake = Math.max(player.shake, 0.045);
   const ch = document.getElementById('crosshair');
   if (ch) { ch.classList.add('kick'); setTimeout(() => ch.classList.remove('kick'), 65); }
-  if (res.heat === 'blocked') { sfx.blocked(); ui.toast('Pistola bloqueada: enfriando 3 s…', 'warn', 1400); }
+  if (res.heat === 'blocked') { sfx.blocked(); ui.toast(`Pistola bloqueada: enfriando ${res.cooldown.toFixed(1)} s…`, 'warn', 1400); }
 }
 
 /* -------------------------------------------------------------------------- */
 /* Aparición de enemigos                                                       */
 /* -------------------------------------------------------------------------- */
-const SPAWN_LABEL = { pair: 'pareja de Pinzatentos', pack: 'manada de arañas', single: 'Pinzatento solitario', patrol: 'patrulla de arañas' };
+const SPAWN_LABEL = { pair: 'pareja de Pinzatentos', spiders: '2 arañas', single: 'Pinzatento solitario' };
 
 function findSpawnPos(minDist = 18, rMin = 0.28, rMax = 0.86) {
   const R = world.radius;
@@ -1427,8 +1441,11 @@ function updateSpawner(dt) {
     sfx.warn();
   }
   for (const s of out.spawns) {
-    if (s.type === 'patrol') spawnSpiders(s.count);
-    else if (s.type === 'pack') { spawnSpiders(s.count); ui.toast(`¡Manada de ${s.count} arañas!`, 'danger', 1900); sfx.warn(); }
+    if (s.type === 'spiders') {
+      spawnSpiders(s.count);
+      ui.toast('¡Aviso: 2 arañas emergen en la arena!', 'warn', 1700);
+      sfx.growl();
+    }
     else if (s.type === 'single') spawnPinzatento('decoy', 0);
     else if (s.type === 'pair') {
       const base = findSpawnPos(Math.min(20, world.radius * 0.55), 0.3, 0.82);
@@ -1494,7 +1511,7 @@ function animateEnemy(e, dt) {
       leg.rotation.x = (k - 1.5) * 0.22 + Math.sin(t + i * 1.3) * (e.state === 'windup' ? 0.1 : 0.26);
       leg.rotation.z = (i < 4 ? -1 : 1) * (0.95 + (k % 2) * 0.1) + (e.state === 'windup' ? (i < 4 ? -0.25 : 0.25) : 0);
     }
-    e.mesh.eyes.color.setHex(stunned ? 0x4b5566 : 0xff6b6b);
+    e.mesh.eyes.color.setHex(stunned ? 0x4b5566 : 0x6ff2ff);
     e.mesh.eyes.color.multiplyScalar(e.state === 'windup' ? 1.8 : 1);
   } else if (e.kind === 'pinzatento') {
     e.group.position.y = stunned ? 0.15 + Math.sin(t * 0.5) * 0.05 : Math.sin(t * 0.42) * 0.05;
@@ -1505,7 +1522,7 @@ function animateEnemy(e, dt) {
     } else {
       for (let i = 0; i < e.mesh.claws.length; i++) e.mesh.claws[i].rotation.x = Math.sin(t * 0.4 + i) * 0.1;
     }
-    e.mesh.eyeMat.color.setHex(stunned ? 0x5c6b7a : e.state === 'windup' ? 0xff5a4d : 0xffb347);
+    e.mesh.eyeMat.color.setHex(stunned ? 0x5c6b7a : e.state === 'windup' ? 0xff5a4d : 0x66d9ff);
     e.mesh.core.material.emissiveIntensity = 1.8 + Math.sin(t * 1.3) * 0.4;
   }
 }
@@ -2197,7 +2214,7 @@ function buildFloorObjects(def, R) {
         o = {
           id: `nest-${m.id}-${seq}`, type: 'nest', kind: 'nest', missionIndex: oi, obj: m, index: i,
           verb: m.verb, optName: m.name, mo: nest, group: nest.group, color: 0xff4d6d, phase: seq * 1.37,
-          hp: nest.hp, maxHp: nest.maxHp, alive: true, done: false, spawnAt: state.time + 8,
+          hp: core.HIVE_HP, maxHp: core.HIVE_HP, alive: true, done: false, spawnAt: 0,
         };
         o.group.userData.entity = o;
         o.group.traverse((c) => { if (c.isMesh) c.userData.owner = o.id; });
@@ -2217,6 +2234,31 @@ function buildFloorObjects(def, R) {
       placed.push({ x: o.x, z: o.z });
     }
   }
+
+  // Colmenas del piso: destruirlas libera 10 arañas (core.HIVE_BURST_COUNT).
+  // En el piso 1 las 3 colmenas de la misión opcional M2 ya cumplen ese papel.
+  const m2 = state.floor === 1 ? mx.optional.find((o) => o.id === 'M2') : null;
+  const missionHives = m2 && !m2.done;
+  if (!missionHives) {
+    for (let i = 0; i < core.HIVE_COUNT; i++) {
+      const nest = S.makeNest();
+      const o = {
+        id: `hive-${state.floor}-${seq}`, type: 'nest', kind: 'nest', missionIndex: null, obj: null, index: i,
+        verb: 'Destruir colmena', optName: null, mo: nest, group: nest.group, color: 0xff4d6d, phase: seq * 1.37,
+        hp: core.HIVE_HP, maxHp: core.HIVE_HP, alive: true, done: false, spawnAt: 0,
+      };
+      o.group.userData.entity = o;
+      o.group.traverse((c) => { if (c.isMesh) c.userData.owner = o.id; });
+      seq += 1;
+      const pos = pickPos(seq + 2, Math.max(5.0, R * 0.08));
+      o.x = pos.x; o.z = pos.z;
+      o.group.position.set(o.x, 0.04, o.z);
+      o.group.rotation.y = Math.atan2(-(world.safePos.x - o.x), -(world.safePos.z - o.z));
+      scene.add(o.group);
+      G.objects.push(o);
+      placed.push({ x: o.x, z: o.z });
+    }
+  }
 }
 
 function updateObjects(dt) {
@@ -2228,23 +2270,7 @@ function updateObjects(dt) {
       o.group.position.y = 0.04 + Math.sin(t * 2.1 + o.phase) * 0.03;
       o.group.scale.setScalar(1 + Math.sin(t * 3.2 + o.phase) * 0.025);
       if (o.mo.glow) o.mo.glow.material.emissiveIntensity = 1.6 + Math.sin(t * 6 + o.phase) * 0.5;
-      if (!inBoss && t >= o.spawnAt) {
-        o.spawnAt = t + 8;
-        const alive = aliveCounts();
-        const room = core.SPAWN_CAPS.spiders - alive.spiders;
-        if (room > 0) {
-          const n = Math.min(2, room);
-          for (let k = 0; k < n; k++) {
-            const a = Math.random() * TAU, rr = 2.2 + Math.random() * 1.4;
-            let x = o.x + Math.cos(a) * rr, z = o.z + Math.sin(a) * rr;
-            const d = Math.hypot(x, z), lim = R - 2;
-            if (d > lim) { x *= lim / d; z *= lim / d; }
-            spawnSpider(x, z, k * 0.08);
-          }
-          flash(_v1.set(o.x, 1.5, o.z), 0xff4d6d, 8);
-          sfx.growl();
-        }
-      }
+      // Las colmenas no paren arañas periódicamente: solo liberan 10 al ser destruidas.
       continue;
     }
     if (o.done) continue;
@@ -2268,19 +2294,21 @@ function onWeaponEvent(ev) {
 
 function weaponView(p) {
   const w = p.weapon;
-  let label = 'FRÍA', cls = '', heat = w.shotsFired / 10;
+  const MAG = core.MAG_SIZE;
+  const COLD = core.HEAT_COLD_SHOTS;
+  let label = 'FRÍA', cls = '', heat = w.shotsFired / MAG;
   if (w.blocked) { label = 'BLOQUEADA'; cls = 'blocked'; heat = 1; }
   else if (w.reloading) { label = 'RECARGANDO'; cls = 'hot'; heat = clamp(1 - (w.reloadUntil - state.time) / 1.8, 0, 1); }
   else if (w.emergency) { label = 'EMERGENCIA'; cls = 'emergency'; heat = 1; }
-  else if (w.shotsFired >= 9) { label = 'AL LÍMITE'; cls = 'hot'; heat = 0.96; }
-  else if (w.shotsFired >= 6) { label = 'RECALENTADA'; cls = 'hot'; heat = w.shotsFired / 10; }
+  else if (w.shotsFired >= MAG - 1) { label = 'AL LÍMITE'; cls = 'hot'; heat = 0.97; }
+  else if (w.shotsFired >= COLD) { label = 'RECALENTADA'; cls = 'hot'; heat = w.shotsFired / MAG; }
   const mag = w.emergency ? '∞' : w.ammoMag;
   const reserve = w.emergency ? '0' : w.reserve;
-  let warn = `RACHA ${Math.min(10, w.shotsFired)}/10 · R RECARGA`;
+  let warn = `RACHA ${Math.min(MAG, w.shotsFired)}/${MAG} · R RECARGA`;
   if (w.blocked) warn = 'ENFRIANDO · RECARGA AUTOMÁTICA';
   else if (w.reloading) warn = 'RECARGANDO 1,8 s';
   else if (w.emergency) warn = 'SIN RESERVA · 60 % DAÑO';
-  else if (w.ammoMag <= 2) warn = 'POCA MUNICIÓN · R RECARGA';
+  else if (w.ammoMag <= 5) warn = 'POCA MUNICIÓN · R RECARGA';
   return { label, cls, mag, reserve, warn, heat: clamp(heat, 0, 1), heatCls: cls };
 }
 
@@ -2322,7 +2350,7 @@ function compassView() {
     if (o) {
       target = { x: o.x, z: o.z };
       const ms = state.mission;
-      if (o.kind === 'nest') text = `Nido ${o.obj.id} ${o.obj.progress}/${o.obj.total}`;
+      if (o.kind === 'nest') text = o.obj ? `Colmena ${o.obj.id} ${o.obj.progress}/${o.obj.total}` : 'Colmena';
       else if (o.kind === 'main' && ms.main) text = `${ms.main.verb} ${ms.main.progress}/${ms.main.total}`;
       else text = `${o.obj.id} · ${o.obj.name}`;
     }

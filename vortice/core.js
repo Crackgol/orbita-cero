@@ -6,11 +6,13 @@
  * estas reglas y este estado serializable.
  *
  * Decisiones de interpretación (ver README):
- *  - Pistola: 10 cartuchos; disparos 1–6 fríos, 7–9 recalentados (cadencia ×0,6),
- *    10.º bloquea 3,0 s (según nivel) y recarga 10 de la reserva. Sin reserva → emergencia.
+ *  - Pistola: cargador de 30 cartuchos; disparos 1–18 fríos, 19–29 recalentados
+ *    (cadencia ×0,6), 30.º bloquea 3,0 s (según nivel) y recarga 30 de la reserva.
+ *    Sin reserva → emergencia.
  *  - Granada: 10 de daño de área (mata arañas de 10 PV; ~5,5 % a un Pinzatento) + aturde.
  *  - Escudo: capacidad = golpe pesado + ligero del jefe del piso (tabla 7.3 / 11.4).
  *  - Núcleos Xeno: cada jefe desbloquea el siguiente nivel de mejoras (nivel N tras jefe N−1).
+ *  - Arañas: oleada de 2 cada 78 s (1,3 min). Al destruir una colmena salen 10 arañas.
  */
 import { mulberry32 } from '../src/core/rng.js';
 
@@ -22,13 +24,13 @@ export const MVP_FLOOR = 3; // alcance mínimo viable del GDD (17.3): pisos 1–
 /* -------------------------------------------------------------------------- */
 
 export const FLOORS = [
-  { n: 1, name: 'Puerta de servicio', radius: 140, height: 9, color: '#ff5a4d', accent: '#ffb347', fog: 0x1a0707, boss: 'cerbero', env: 'tuberías y depósitos' },
-  { n: 2, name: 'Invernadero contaminado', radius: 120, height: 8, color: '#7ee06b', accent: '#c8ff7a', fog: 0x07160c, boss: 'hidra', env: 'niebla verde y esporas' },
-  { n: 3, name: 'Laberinto de cristal', radius: 100, height: 8, color: '#8fb8ff', accent: '#c9a7ff', fog: 0x0a1020, boss: 'minotauro', env: 'espejos y compuertas' },
-  { n: 4, name: 'Ruinas de observación', radius: 85, height: 7, color: '#5aa9ff', accent: '#ffd166', fog: 0x070d1c, boss: 'gorgona', env: 'ventanales al espacio' },
-  { n: 5, name: 'Hangar de fundición', radius: 70, height: 7, color: '#ff8a3d', accent: '#ffe066', fog: 0x1a0c04, boss: 'quimera', env: 'metal y plasma' },
-  { n: 6, name: 'Cámaras inundadas', radius: 50, height: 6, color: '#3ddc97', accent: '#59d6e8', fog: 0x03161a, boss: 'leviatan', env: 'agua bioluminiscente' },
-  { n: 7, name: 'El núcleo', radius: 35, height: 6, color: '#ff3b4e', accent: '#ff9f43', fog: 0x1c0308, boss: 'ouroboros', env: 'luz roja intensa' },
+  { n: 1, name: 'Puerta de servicio', radius: 140, height: 9, color: '#59d6ff', accent: '#ffb347', fog: 0x08121e, boss: 'cerbero', env: 'estación orbital · acero, núcleo de cristal y colmenas' },
+  { n: 2, name: 'Invernadero contaminado', radius: 120, height: 8, color: '#7ee06b', accent: '#d6ff6b', fog: 0x06170c, boss: 'hidra', env: 'domo agrietado, enredaderas y esporas' },
+  { n: 3, name: 'Laberinto de cristal', radius: 100, height: 8, color: '#6fd8ff', accent: '#a6c8ff', fog: 0x071423, boss: 'minotauro', env: 'cristales, láseres y el dron Lumen' },
+  { n: 4, name: 'Ruinas de observación', radius: 85, height: 7, color: '#7d8cff', accent: '#ffd6a0', fog: 0x070a1c, boss: 'gorgona', env: 'ventanales al vacío, antenas y escombros' },
+  { n: 5, name: 'Hangar de fundición', radius: 70, height: 7, color: '#ff8a3d', accent: '#ffd24a', fog: 0x1b0b04, boss: 'quimera', env: 'lava, hornos y plasma' },
+  { n: 6, name: 'Cámaras inundadas', radius: 50, height: 6, color: '#3ddc97', accent: '#66e6ff', fog: 0x03161a, boss: 'leviatan', env: 'agua bioluminiscente y cascadas' },
+  { n: 7, name: 'El núcleo', radius: 35, height: 6, color: '#ff3b4e', accent: '#ff9f43', fog: 0x1c0308, boss: 'ouroboros', env: 'luz roja intensa y el corazón sellado' },
 ];
 
 /** Escalado de enemigos por piso (GDD 10.2). */
@@ -146,12 +148,24 @@ export const DIFFICULTIES = {
   pesadilla: { label: 'Pesadilla', enemyHp: 1.4, enemyDmg: 1.5, loot: 0.8, warn: 0.8, assist: 0, intervalFactor: 0.8 },
 };
 
-export const SPAWN_INTERVALS = { pair: 900, single: 300, pack: 600, patrol: 180 };
-export const SPAWN_ORDER = ['pair', 'pack', 'single', 'patrol']; // prioridad decreciente (1 = más alta)
+/** Cargador de la pistola y umbrales de calor (1–18 fríos, 19–29 recalentados, 30.º bloquea). */
+export const MAG_SIZE = 30;
+export const HEAT_COLD_SHOTS = 18;
+export const HEAT_HOT_SHOTS = 11;
+
+/** Aparición de arañas: 2 cada 1,3 min (78 s). Las colmenas liberan 10 al destruirse. */
+export const SPIDER_WAVE_INTERVAL = 78;
+export const SPIDER_WAVE_COUNT = 2;
+export const HIVE_BURST_COUNT = 10;
+export const HIVE_HP = 120;
+export const HIVE_COUNT = 2;
+
+export const SPAWN_INTERVALS = { pair: 900, single: 300, spiders: SPIDER_WAVE_INTERVAL };
+export const SPAWN_ORDER = ['pair', 'spiders', 'single']; // prioridad decreciente (1 = más alta)
 export const SPAWN_WARN_SEC = 5;
 export const SPAWN_COLLISION_WINDOW = 20;
 export const SPAWN_COLLISION_DELAY = 45;
-export const SPAWN_CAPS = { spiders: 20, pinzatentos: 4 };
+export const SPAWN_CAPS = { spiders: 30, pinzatentos: 4 };
 export const SPAWN_DELAY_MAX = 30;
 
 export const BOSS_REWARD_SCRAP = [150, 200, 280, 380, 500, 650, 0];
@@ -232,16 +246,22 @@ export function bossStats(floor, difficulty = 'normal') {
   };
 }
 
-/** DPS sostenido de la pistola: 10 × daño / (6·t1 + 4·t2 + bloqueo). */
+/**
+ * DPS de la pistola con cargador de 30: 18 disparos fríos (t1), 11 recalentados (t2)
+ * y el 30.º bloquea durante `cooldown`. El burst excluye el bloqueo final.
+ */
 export function pistolCycle(level = 1) {
   const lv = PISTOL_LEVELS[Math.max(0, Math.min(6, level - 1))];
   const t1 = 0.4 / (1 + lv.rateBonus);
   const t2 = 0.67 / (1 + lv.rateBonus);
-  const total = 6 * t1 + 4 * t2 + lv.cooldown;
+  const coldShots = HEAT_COLD_SHOTS;
+  const hotShots = MAG_SIZE - HEAT_COLD_SHOTS - 1;
+  const preBlock = coldShots * t1 + hotShots * t2;
+  const total = preBlock + lv.cooldown;
   return {
-    t1, t2, cooldown: lv.cooldown, total,
-    burstDps: (10 * lv.damage) / (6 * t1 + 4 * t2),
-    sustainedDps: (10 * lv.damage) / total,
+    t1, t2, cooldown: lv.cooldown, total, mag: MAG_SIZE, coldShots, hotShots,
+    burstDps: ((coldShots + hotShots) * lv.damage) / preBlock,
+    sustainedDps: (MAG_SIZE * lv.damage) / total,
     damage: lv.damage,
   };
 }
@@ -264,8 +284,8 @@ export function enemyScaleFormula(floor) {
 
 function createWeapon() {
   return {
-    ammoMag: 10,
-    reserve: 40,
+    ammoMag: MAG_SIZE,
+    reserve: 90,
     shotsFired: 0,
     blocked: false,
     blockUntil: 0,
@@ -291,7 +311,7 @@ export function createPlayer() {
     scrap: 0,
     cores: 0,
     fragments: 0,
-    ammo: 40, // munición de reserva extra acumulada (cajas de 10)
+    ammo: 0, // capacidad de reserva extra acumulada (mejoras/eventos)
     weapon: createWeapon(),
     shield: createShield(1),
     grenades: 3,
@@ -317,15 +337,12 @@ export function createMissionState(floor) {
 }
 
 export function createSpawner(floor, { difficulty = 'normal', demoFactor = 1, seed = null } = {}) {
+  // Solo tres relés: pareja de Pinzatentos (15:00), oleada de 2 arañas (1:18) y Pinzatento solo (5:00).
   const defs = [
     { id: 'pair', interval: SPAWN_INTERVALS.pair, countMin: 2, countMax: 2 },
-    { id: 'pack', interval: SPAWN_INTERVALS.pack, countMin: 0, countMax: 0 },
+    { id: 'spiders', interval: SPIDER_WAVE_INTERVAL, countMin: SPIDER_WAVE_COUNT, countMax: SPIDER_WAVE_COUNT },
     { id: 'single', interval: SPAWN_INTERVALS.single, countMin: 1, countMax: 1 },
-    { id: 'patrol', interval: SPAWN_INTERVALS.patrol, countMin: 1, countMax: 2 },
   ];
-  const [pmin, pmax] = packRange(floor);
-  defs[1].countMin = pmin;
-  defs[1].countMax = pmax;
   const diff = DIFFICULTIES[difficulty] || DIFFICULTIES.normal;
   return {
     floor,
@@ -409,7 +426,7 @@ export function pushLog(state, text, kind = 'info') {
 
 export function pistolStats(player) {
   const lv = PISTOL_LEVELS[player.upgrades.pistol - 1];
-  return { ...lv, level: player.upgrades.pistol, reserveMax: 40 + lv.reserveBonus };
+  return { ...lv, level: player.upgrades.pistol, mag: MAG_SIZE, reserveMax: 90 + lv.reserveBonus };
 }
 export function grenadeStats(player) {
   const lv = GRENADE_LEVELS[player.upgrades.grenade - 1];
@@ -488,10 +505,10 @@ export function firePistol(state, { weakspot = false } = {}) {
   const shot = w.shotsFired;
   let cooldown;
   let heat;
-  if (shot <= 6) {
+  if (shot <= HEAT_COLD_SHOTS) {
     cooldown = 0.4 / (1 + lv.rateBonus);
     heat = 'cold';
-  } else if (shot <= 9) {
+  } else if (shot < MAG_SIZE) {
     cooldown = 0.67 / (1 + lv.rateBonus);
     heat = 'hot';
   } else {
@@ -505,7 +522,7 @@ export function firePistol(state, { weakspot = false } = {}) {
   return { ok: true, damage, heat, cooldown, shot, ammoMag: w.ammoMag };
 }
 
-/** Recarga manual anticipada (1,8 s; consume 10 cartuchos de la reserva y reinicia el calor). */
+/** Recarga manual anticipada (1,8 s; consume hasta 30 cartuchos de la reserva y reinicia el calor). */
 export function reloadPistol(state) {
   const p = state.player;
   const w = p.weapon;
@@ -513,8 +530,8 @@ export function reloadPistol(state) {
   const now = state.time;
   if (w.blocked) return { ok: false, reason: 'bloqueada' };
   if (w.reloading) return { ok: false, reason: 'recargando' };
-  if (w.shotsFired === 0) return { ok: false, reason: 'cargador lleno' };
-  if (w.reserve < 10) return { ok: false, reason: 'reserva insuficiente (10)' };
+  if (w.ammoMag >= MAG_SIZE) return { ok: false, reason: 'cargador lleno' };
+  if (w.reserve <= 0) return { ok: false, reason: 'reserva insuficiente' };
   // No se puede recargar si el arma está recalentada y aún no se ha enfriado 1,5 s (GDD 7.1)
   w.reloading = true;
   w.reloadUntil = now + 1.8;
@@ -526,8 +543,9 @@ function finishReload(state) {
   const p = state.player;
   const w = p.weapon;
   w.reloading = false;
-  w.reserve = Math.max(0, w.reserve - 10);
-  w.ammoMag = 10;
+  const load = Math.min(MAG_SIZE, w.reserve);
+  w.reserve = Math.max(0, w.reserve - load);
+  w.ammoMag = load;
   w.shotsFired = 0;
   w.emergency = false;
   p.stats.reloads += 1;
@@ -541,18 +559,19 @@ function resolveBlock(state) {
   w.blocked = false;
   p.stats.reloads += 1;
   state.stats.reloads += 1;
-  if (w.reserve >= 10) {
-    w.reserve -= 10;
-    w.ammoMag = 10;
+  const load = Math.min(MAG_SIZE, w.reserve);
+  if (load >= MAG_SIZE) {
+    w.reserve -= load;
+    w.ammoMag = load;
     w.shotsFired = 0;
     w.emergency = false;
     return { event: 'blockEnded', text: 'Enfriada y recargada' };
   }
-  if (w.reserve > 0) {
+  if (load > 0) {
     // Reserva parcial: se carga lo que queda y, al agotarla, se pasa a modo emergencia
-    w.ammoMag = w.reserve;
-    w.shotsFired = 0;
     w.reserve = 0;
+    w.ammoMag = load;
+    w.shotsFired = 0;
     w.emergency = false;
     return { event: 'blockEnded', text: 'Recarga parcial: reserva agotada' };
   }
@@ -656,7 +675,7 @@ export function addAmmo(state, rounds) {
   const cap = pistolStats(p).reserveMax;
   const before = p.weapon.reserve;
   p.weapon.reserve = Math.min(cap, p.weapon.reserve + rounds);
-  if (p.weapon.reserve >= 10) p.weapon.emergency = false;
+  if (p.weapon.reserve > 0) p.weapon.emergency = false;
   return p.weapon.reserve - before;
 }
 
@@ -823,11 +842,11 @@ export function descendFloor(state) {
   const p = state.player;
   const heal = Math.round(p.maxHp * 0.25);
   p.hp = Math.min(p.maxHp, p.hp + heal);
-  // El ascensor es zona segura: recarga el cargador sin gastar reserva
+  // El ascensor es zona segura: recarga el cargador de 30 sin gastar reserva
   p.weapon.blocked = false;
   p.weapon.reloading = false;
   p.weapon.shotsFired = 0;
-  p.weapon.ammoMag = 10;
+  p.weapon.ammoMag = MAG_SIZE;
   p.weapon.emergency = false;
   p.weapon.nextShotAt = 0;
   state.mission = createMissionState(state.floor);
@@ -855,11 +874,11 @@ export function respawn(state) {
   p.weapon.blocked = false;
   p.weapon.reloading = false;
   p.weapon.shotsFired = 0;
-  p.weapon.ammoMag = 10;
+  p.weapon.ammoMag = MAG_SIZE;
   p.weapon.emergency = false;
   p.weapon.nextShotAt = 0;
   p.weapon.blockUntil = 0;
-  if (p.weapon.reserve < 30) p.weapon.reserve = 30;
+  if (p.weapon.reserve < 90) p.weapon.reserve = 90;
   if (p.medkits < 2) p.medkits = 2;
   if (p.grenades < 3) p.grenades = Math.min(grenadeStats(p).max, 3);
   p.shield.charge = p.shield.max;
@@ -931,14 +950,26 @@ export function buyUpgrade(state, line) {
 
 function scheduleEvent(sp, ev) {
   // Prioridad ya ordenada por quien llama; separa 45 s si cae a ≤20 s de otro evento
+  // de Pinzatentos. Las oleadas de arañas (cada 78 s) no se desplazan.
   let at = ev.at;
   for (let guard = 0; guard < 8; guard++) {
-    const conflicts = sp.queue.filter((q) => Math.abs(q.at - at) <= SPAWN_COLLISION_WINDOW);
+    const conflicts = sp.queue.filter((q) => q.type !== 'spiders' && Math.abs(q.at - at) <= SPAWN_COLLISION_WINDOW);
     if (!conflicts.length) break;
     at = Math.max(...conflicts.map((q) => q.at)) + SPAWN_COLLISION_DELAY;
   }
   sp.queue.push({ ...ev, at, warned: false, delayed: 0 });
   sp.queue.sort((a, b) => a.at - b.at);
+}
+
+function spawnEventCount(sp, ev) {
+  const def = sp.timers.find((t) => t.id === ev.type);
+  if (ev.type === 'spiders') return SPIDER_WAVE_COUNT;
+  if (ev.type === 'pair') return 2;
+  if (ev.type === 'single') return 1;
+  if (!def) return 1;
+  let count = def.countMin;
+  if (def.countMax > def.countMin) count = def.countMin + Math.floor(spawnerRand(sp) * (def.countMax - def.countMin + 1));
+  return count;
 }
 
 /**
@@ -974,11 +1005,14 @@ export function tickSpawner(sp, dt, { paused = false, alive = sp.alive } = {}) {
       if (ev.type === 'single' && pairDue && due.some((e) => e.type === 'pair' && e.at === ev.at)) {
         continue; // regla de reemplazo: la pareja sustituye al Pinzatento solo
       }
-      const def = sp.timers.find((t) => t.id === ev.type);
-      let count = def.countMin;
-      if (def.countMax > def.countMin) count = def.countMin + Math.floor(spawnerRand(sp) * (def.countMax - def.countMin + 1));
-      if (ev.type === 'patrol') count = spawnerRand(sp) < 0.4 ? 2 : 1;
-      scheduleEvent(sp, { id: sp.idSeq++, type: ev.type, count, priority: ev.priority, at: ev.at });
+      const count = spawnEventCount(sp, ev);
+      if (ev.type === 'spiders') {
+        // Oleada de arañas exacta: 2 cada 78 s, sin desplazamiento por colisión
+        sp.queue.push({ id: sp.idSeq++, type: ev.type, count, priority: ev.priority, at: ev.at, warned: false, delayed: 0 });
+        sp.queue.sort((a, b) => a.at - b.at);
+      } else {
+        scheduleEvent(sp, { id: sp.idSeq++, type: ev.type, count, priority: ev.priority, at: ev.at });
+      }
     }
   }
 
@@ -993,7 +1027,7 @@ export function tickSpawner(sp, dt, { paused = false, alive = sp.alive } = {}) {
     const q = sp.queue[i];
     if (sp.clock < q.at) { i++; continue; }
     // Límites de vivos: si se supera, esperar (máx. 30 s)
-    const addS = q.type === 'patrol' ? q.count : q.type === 'pack' ? q.count : 0;
+    const addS = q.type === 'spiders' ? q.count : 0;
     const addP = q.type === 'pair' ? 2 : q.type === 'single' ? 1 : 0;
     const overCap = alive.spiders + addS > SPAWN_CAPS.spiders || alive.pinzatentos + addP > SPAWN_CAPS.pinzatentos;
     if (overCap && q.delayed < SPAWN_DELAY_MAX) {

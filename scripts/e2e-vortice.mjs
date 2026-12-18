@@ -88,7 +88,7 @@ try {
   const setFast = (on) => page.evaluate((on) => {
     const c = window.__vortice?.stage?.composer;
     if (!c) return;
-    if (on) delete c.render; else c.render = () => {};
+    if (on) c.render = () => {}; else delete c.render;
   }, on);
   const shot = async (name) => {
     if (!shotsDir) return;
@@ -109,10 +109,10 @@ try {
     }
     throw new Error(`Tiempo de juego agotado esperando ${sec}s`);
   }
-  async function waitFor(fn, label, timeout = 240000) {
+  async function waitFor(fn, label, timeout = 240000, arg) {
     const start = Date.now();
     while (Date.now() - start < timeout) {
-      if (await ev(fn)) return true;
+      if (await ev(fn, arg)) return true;
       await page.waitForTimeout(120);
     }
     throw new Error(`Tiempo agotado esperando: ${label}`);
@@ -154,13 +154,39 @@ try {
   // Disparo y recarga
   await fireFor(0.9);
   const fire = await ev(() => ({ shots: window.__vortice.state.stats.shots, mag: window.__vortice.state.player.weapon.ammoMag }));
-  check('disparar consume munición', fire.shots >= 2 && fire.mag < 10, JSON.stringify(fire));
+  check('disparar consume munición', fire.shots >= 2 && fire.mag < 30 && fire.mag > 0, JSON.stringify(fire));
   await shot('02-shooting');
 
   await page.keyboard.press('r');
-  await waitFor(() => window.__vortice.state.player.weapon.ammoMag === 10 && window.__vortice.state.stats.reloads >= 1, 'recarga');
+  await waitFor(() => window.__vortice.state.player.weapon.ammoMag === 30 && window.__vortice.state.stats.reloads >= 1, 'recarga');
   const rel = await ev(() => ({ reserve: window.__vortice.state.player.weapon.reserve, reloads: window.__vortice.state.stats.reloads }));
-  check('R recarga la pistola', rel.reloads >= 1 && rel.reserve < 40, JSON.stringify(rel));
+  check('R recarga la pistola (cargador de 30)', rel.reloads >= 1 && rel.reserve < 90, JSON.stringify(rel));
+
+  // Colmena: al destruirla salen 10 arañas
+  const hive = await ev(() => {
+    const v = window.__vortice;
+    const nest = v.entities.objects.find((o) => o.type === 'nest' && o.alive);
+    if (!nest) return null;
+    const px = nest.x, pz = nest.z + 7;
+    v.player.pos.set(px, 0, pz);
+    const dx = nest.x - px, dz = nest.z - pz;
+    v.player.yaw = Math.atan2(-dx, -dz);
+    v.player.pitch = Math.atan2(1.25 - 1.62, Math.hypot(dx, dz));
+    nest.hp = 4;
+    return { id: nest.id, before: v.entities.enemies.filter((e) => e.kind === 'spider').length };
+  });
+  if (hive) {
+    await updateWorld();
+    await fireFor(0.35);
+    await waitFor((h) => {
+      const v = window.__vortice;
+      return !v.entities.objects.some((o) => o.id === h.id && o.alive) && v.entities.enemies.filter((e) => e.kind === 'spider').length >= h.before + 10;
+    }, 'estallido de colmena con 10 arañas', 240000, hive);
+    const burst = await ev(() => window.__vortice.entities.enemies.filter((e) => e.kind === 'spider' && !e.dead).length);
+    check('destruir una colmena libera 10 arañas', burst >= 10, `arañas=${burst}`);
+  } else {
+    check('hay colmenas destructibles en el piso', false, 'no se encontró ninguna colmena');
+  }
 
   // Objetivos principales: mantener E
   let objectives = 0;
